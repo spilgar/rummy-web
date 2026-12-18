@@ -7,7 +7,7 @@ import { isJoker } from '../engine/tiles'
 import { TileView } from './TileView'
 import { RackBoard } from './Rack'
 import { TOUCH_LIFT, buzz, ghostPos, ghostTransform, moveGhost, overRack, trackPointer } from './drag'
-import { ROWS, TALL_ROWS, WIDE_COLS, type Rack, autoSort, emptyRack, groupsOf, reflowRack, syncRack } from './rackLogic'
+import { COLS, ROWS, TALL_ROWS, WIDE_COLS, type Rack, autoSort, emptyRack, groupsOf, reflowRack, syncRack } from './rackLogic'
 import { RulesDialog, FirstRunTip } from './RulesDialog'
 import { Confetti } from './Confetti'
 import { sfx, soundOn, setSoundOn } from './sound'
@@ -61,9 +61,9 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   useLang() // re-render when the language changes
   const HUMAN = online ? online.seat : 0
   const [saved] = useState(() => (online ? null : loadSave())) // an online game is never restored from a local save
-  // 14 slots per row: 2 rows on landscape/desktop, 3 smaller rows in portrait; tile size scales with the screen.
+  // Landscape/desktop: 2 rows of 14. Portrait: 3 rows of 12; tile size scales with the screen.
   const [wide, setWide] = useState(() => matchMedia(LANDSCAPE_Q).matches)
-  const cols = WIDE_COLS
+  const cols = wide ? WIDE_COLS : COLS
   const rows = wide ? ROWS : TALL_ROWS
   const [rules, setRules] = useState<RuleConfig>(saved?.rules ?? DEFAULT_RULES)
   const [botCount, setBotCount] = useState(saved?.botCount ?? 1)
@@ -91,7 +91,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   // A tile (or pile) being dragged, for the floating ghost and the highlighted drop zones.
   const [dragView, setDragView] = useState<{ ids: number[]; x: number; y: number; w: number; h: number; touch: boolean; target: string | null; pile?: 'stock' | 'discard' } | null>(null)
   const justDragged = useRef(false)
-  const prevRows = useRef(rows)
+  const prevLayout = useRef({ cols, rows })
   // The ghost moves by transform (moveGhost); React state only changes when something discrete does.
   const driveDrag = (d: NonNullable<typeof dragView> | null) => {
     if (d) moveGhost(d.x, d.y)
@@ -121,9 +121,10 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   }, [])
   // Rotating the phone re-lays the rack for the new column count.
   useEffect(() => {
-    if (prevRows.current === rows) return
-    prevRows.current = rows
-    setRack((r) => reflowRack(r, cols, cols, rows)); setLayoutCols(cols)
+    const from = prevLayout.current // read before updating: the setRack callback runs later
+    prevLayout.current = { cols, rows }
+    if (from.cols === cols && from.rows === rows) return
+    setRack((r) => reflowRack(r, from.cols, cols, rows)); setLayoutCols(cols)
   }, [cols, rows])
   const [confirmNew, setConfirmNew] = useState(false)
   const [showRules, setShowRules] = useState(false)

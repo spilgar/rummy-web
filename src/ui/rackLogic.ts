@@ -5,9 +5,8 @@
 import { COLORS, type Tile, isJoker } from '../engine/tiles'
 
 /**
- * The rack has 14 slots per row. Landscape and desktop show 2 rows; a phone in portrait shows
- * 3 smaller rows so the 15 tiles of a hand have plenty of room for gaps between groups.
- * (COLS is the older portrait width, 12; saved racks are re-laid from it.)
+ * Landscape and desktop: 2 rows of 14 slots. A phone in portrait: 3 rows of 12 (wider tiles than 14,
+ * and 36 slots leave plenty of room for gaps between the groups of a 15-tile hand).
  */
 export const COLS = 12
 export const WIDE_COLS = 14
