@@ -472,3 +472,12 @@ header .target { font-size: 13px; }
 /* No buttons above the rack: Undo floats on the table in every layout; the meter rides the table in landscape only. */
 .middle-wrap > .undo-float { display: block; right: 10px; bottom: 10px; }
 .status:has(.status-text:empty) { display: none; }
+
+/* The rack container holds only the rack. Meter and refusals live on the table in every layout. */
+.sort-float { display: flex; left: 10px; bottom: 10px; }
+.sort-float .open-meter { background: rgba(10, 14, 24, 0.7); }
+.middle-wrap > .err-float { display: block; }
+@media (max-width: 640px) and (orientation: portrait) { .middle-wrap > .undo-float { bottom: 10px; } .sort-float { max-width: calc(100% - 110px); } }
+.mine { padding: 6px; gap: 0; }
+@media (max-width: 640px) and (orientation: portrait) { .open-btn { bottom: 52px; } }
+.sort-float .open-meter { display: flex !important; }

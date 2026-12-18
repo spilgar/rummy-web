@@ -523,10 +523,6 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
       </div>
 
       <section className="mine">
-        <div className="mine-meter">{meter}</div>
-        <div className="status">
-          <span className={'status-text' + (error ? ' error' : '')}>{error ? tr(error) : status}</span>
-        </div>
         <div className={'rack-zone' + (dragView?.pile && dragView.target === 'rack' ? ' drop-ok' : dragView?.pile ? ' drop-cand' : '')}>
         <RackBoard
           rack={view}
