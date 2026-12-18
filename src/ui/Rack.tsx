@@ -132,6 +132,7 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
     let over: number | null = null
     let target: string | null = null
 
+    const tDown = performance.now()
     let raf = 0
     let px = sx
     let py = sy
@@ -168,8 +169,11 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
       document.body.style.cursor = ''
       if (moved) lockPage(false)
       latest.current.onDrag?.(null)
-      if (!moved) {
+      // A press that wiggled a little, was quick and ended on its own slot is still a tap.
+      const wobble = moved && !cancelled && performance.now() - tDown < 350 && Math.hypot(px - sx, py - sy) < 14 && (over === null || over === from) && !target
+      if (!moved || wobble) {
         if (!cancelled && latest.current.canSelect) latest.current.onToggle(id)
+        setDrag(null)
         return
       }
       if (!cancelled) {
