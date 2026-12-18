@@ -13,6 +13,9 @@ export function App() {
   const cols = COLS // 12 slots per row on every screen; tile size scales with the width
   const [rules, setRules] = useState<RuleConfig>(DEFAULT_RULES)
   const [botCount, setBotCount] = useState(1)
+  const [target, setTarget] = useState(200) // play to this many points; 0 = a single round
+  // Points per finished round, one row per round, for the scoreboard.
+  const [history, setHistory] = useState<number[][]>([])
   const [level, setLevel] = useState<BotLevel>('normal')
   const [game, setGame] = useState<GameState | null>(null)
   const [rack, setRack] = useState<Rack>(() => emptyRack(cols)) // where the player has put each tile
@@ -28,10 +31,10 @@ export function App() {
   const [fresh, setFresh] = useState<{ ids: number[]; text: string; who: number; n: number } | null>(null)
 
   const start = () => {
-    const names = [{ name: 'You', isBot: false }, ...Array.from({ length: botCount }, (_, i) => ({ name: `Bot ${i + 1}`, isBot: true }))]
+    const names = [{ name: 'You', isBot: new URLSearchParams(location.search).has('auto') /* ?auto: watch bots play */ }, ...Array.from({ length: botCount }, (_, i) => ({ name: `Bot ${i + 1}`, isBot: true }))]
     const seedParam = new URLSearchParams(location.search).get('seed') // ?seed=123 replays a deal
     setGame(newGame(names, seedParam ? +seedParam : Math.floor(Math.random() * 1e9), rules))
-    setSelected([]); setRack(emptyRack()); setError(''); setUndoStack([]); setFresh(null)
+    setSelected([]); setRack(emptyRack()); setError(''); setUndoStack([]); setFresh(null); setHistory([])
   }
 
   // The rack always matches the hand: new tiles land after the last one, tiles you placed stay put.
@@ -93,6 +96,14 @@ export function App() {
     return () => clearTimeout(t)
   }, [game?.current, game?.round, game?.phase === 'roundOver']) // eslint-disable-line
 
+  // Record each finished round once.
+  useEffect(() => {
+    if (game?.phase === 'roundOver' && game.result) {
+      const round = game.round, pts = game.result.points
+      setHistory((h) => (h.length >= round ? h : [...h, pts]))
+    }
+  }, [game?.phase, game?.round]) // eslint-disable-line
+
   if (!game || !me) {
     return (
       <div className="setup">
@@ -106,6 +117,12 @@ export function App() {
         <label>Bot level
           <select value={level} onChange={(e) => setLevel(e.target.value as BotLevel)}>
             <option value="easy">Easy</option><option value="normal">Normal</option>
+          </select>
+        </label>
+        <label>Play to
+          <select value={target} onChange={(e) => setTarget(+e.target.value)}>
+            <option value={0}>One round</option><option value={100}>100 points</option>
+            <option value={200}>200 points</option><option value={300}>300 points</option>
           </select>
         </label>
         <label>Points to open
@@ -349,25 +366,45 @@ export function App() {
         </div>
       )}
 
-      {game.phase === 'roundOver' && game.result && (
-        <div className="overlay">
-          <div className="dialog">
-            <h2>{game.result.closer === null ? 'Round over' : `${game.players[game.result.closer].name} closed the round`}</h2>
-            <table>
-              <tbody>
-                {game.players.map((p, i) => (
-                  <tr key={i}>
-                    <td><strong>{p.name}</strong><div className="muted">{game.result!.lines[i].join(' · ') || 'No points'}</div></td>
-                    <td className="r">{game.result!.points[i] >= 0 ? '+' : ''}{game.result!.points[i]}</td>
-                    <td className="r"><b>{p.total}</b></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <button className="primary" onClick={() => { setSelected([]); setGame(deal(game)) }}>Next round</button>
+      {game.phase === 'roundOver' && game.result && (() => {
+        const totals = game.players.map((p) => p.total)
+        const top = Math.max(...totals)
+        const leaders = totals.filter((t) => t === top).length
+        const over = (target === 0 || top >= target) && leaders === 1
+        const ranking = game.players.map((p, i) => ({ p, i })).sort((a, b) => b.p.total - a.p.total)
+        const rows = history.length ? history : [game.result.points]
+        return (
+          <div className="overlay">
+            <div className="dialog">
+              <h2>
+                {over ? `${ranking[0].p.name} ${ranking[0].i === HUMAN ? 'win' : 'wins'} the game!`
+                  : game.result.closer === null ? 'Round over' : `${game.players[game.result.closer].name} closed the round`}
+              </h2>
+              {!over && target > 0 && <div className="muted">First to {target} points. {leaders > 1 && top >= target ? 'Tied at the top, so one more round.' : ''}</div>}
+              <table className="board">
+                <thead>
+                  <tr><th />{rows.map((_, r) => <th key={r} className="r">R{r + 1}</th>)}<th className="r">Total</th></tr>
+                </thead>
+                <tbody>
+                  {game.players.map((p, i) => (
+                    <tr key={i}>
+                      <td><strong>{p.name}</strong></td>
+                      {rows.map((pts, r) => <td key={r} className={'r' + (r === rows.length - 1 ? ' now' : '')}>{pts[i]}</td>)}
+                      <td className="r"><b>{p.total}</b></td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <div className="muted lines">
+                {game.players.map((p, i) => <div key={i}><b>{p.name}:</b> {game.result!.lines[i].join(' · ') || 'No points'}</div>)}
+              </div>
+              {over
+                ? <button className="primary" onClick={() => { botRun.current++; setGame(null) }}>New game</button>
+                : <button className="primary" onClick={() => { setSelected([]); setUndoStack([]); setGame(deal(game)) }}>Next round</button>}
+            </div>
           </div>
-        </div>
-      )}
+        )
+      })()}
     </div>
   )
 }
