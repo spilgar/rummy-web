@@ -464,7 +464,9 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
             {t('stock')}<br /><b>{game.stock.length}</b>
           </button>
           <div className={'pile discard-zone' + dropState('discard')} data-drop="discard">
-            <div className="muted">{t('discard')} {game.discard.length > 0 && <button className="pile-all" onClick={() => { setPickIdx(null); setShowDiscards(true) }}>{t('discardsAll', { n: game.discard.length })}</button>}</div>
+            <div className="muted">{game.discard.length > 0
+              ? <button className="pile-all" onClick={() => { setPickIdx(null); setShowDiscards(true) }} title={t('discardsAll', { n: game.discard.length })}>{t('discard')} · {game.discard.length} ▾</button>
+              : t('discard')}</div>
             {game.discard.length ? (
               <div className="fan">
                 {game.discard.map((tile, i) => {
