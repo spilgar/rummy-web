@@ -1,25 +1,15 @@
-/* Theme tokens. Default = "dusk" (below); ?theme=slate|graphite|felt switches (see main.tsx). */
-:root, [data-theme='dusk'] {
+/* Theme tokens. Default = "slate"; "dusk" is the other choice (picker on the main menu, see theme.ts). */
+[data-theme='dusk'] {
   --bg: #16262b; --page: radial-gradient(120% 90% at 50% 0%, #25414a 0%, #172b31 55%, #101d22 100%);
   --panel: rgba(8, 18, 22, 0.42); --panel-hi: rgba(120, 190, 190, 0.14); --panel-grid: rgba(255, 255, 255, 0.07);
   --ink: #eef2ef; --paper: #f3f1ea; --accent: #ffd34e; --ok: #49c985;
   --rack-a: #3a555d; --rack-b: #283d44; --edge: rgba(255, 255, 255, 0.09); --radius: 16px;
 }
-[data-theme='slate'] {
+:root:not([data-theme]), [data-theme='slate'] {
   --bg: #12151f; --page: radial-gradient(110% 80% at 50% -10%, #2a3350 0%, #151a2b 55%, #0d1019 100%);
   --panel: rgba(255, 255, 255, 0.045); --panel-hi: rgba(129, 140, 248, 0.16); --panel-grid: rgba(255, 255, 255, 0.06);
   --ink: #eceef6; --paper: #f1f2f8; --accent: #ffcf5a; --ok: #4fd1a1;
   --rack-a: #3a3f55; --rack-b: #2a2e42; --edge: rgba(255, 255, 255, 0.1); --radius: 18px;
-}
-[data-theme='graphite'] {
-  --bg: #1b1a1a; --page: radial-gradient(110% 80% at 50% -10%, #3a3532 0%, #211f1e 55%, #151413 100%);
-  --panel: rgba(255, 255, 255, 0.05); --panel-hi: rgba(255, 190, 120, 0.13); --panel-grid: rgba(255, 255, 255, 0.07);
-  --ink: #f2eee8; --paper: #f4f0e8; --accent: #ffc94a; --ok: #6fd08c;
-  --rack-a: #8a6a4a; --rack-b: #66492f; --edge: rgba(255, 255, 255, 0.09); --radius: 16px;
-}
-[data-theme='felt'] { /* the old look, for comparison */
-  --bg: #0e3b2e; --page: #0e3b2e; --panel: #0a2d23; --panel-hi: #12483a; --panel-grid: #1f5f45;
-  --ink: #f3efe3; --paper: #f3efe3; --accent: #ffd34e; --ok: #49c985; --rack-a: #8f5f31; --rack-b: #6a4121; --edge: transparent; --radius: 10px;
 }
 
 * { box-sizing: border-box; }

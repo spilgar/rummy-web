@@ -2,6 +2,7 @@ import type { Key } from './en'
 
 const ro: Record<Key, string> = {
   'lang.label': 'Limba',
+  'theme.label': 'Temă', 'theme.slate': 'Ardezie', 'theme.dusk': 'Amurg',
   'you': 'Tu',
 
   'intro': 'Remi pe tablă. Deschizi cu 45 de puncte și o serie, apoi cobori, completezi, schimbi jokeri și închizi.',
