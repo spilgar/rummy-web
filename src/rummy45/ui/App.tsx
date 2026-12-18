@@ -132,7 +132,7 @@ export function App() {
         </label>
         <label>Taking from the discard
           <select value={rules.takeDiscard} onChange={(e) => setRules({ ...rules, takeDiscard: e.target.value as RuleConfig['takeDiscard'] })}>
-            <option value="meld">Anyone, if they meld it this turn</option>
+            <option value="meld">Last one anytime, any after opening; must meld it</option>
             <option value="opened">Only after you have opened</option>
             <option value="always">Anyone, no strings attached</option>
           </select>
@@ -146,7 +146,16 @@ export function App() {
   const myTurn = game.current === HUMAN && game.phase !== 'roundOver'
   const canDraw = myTurn && game.phase === 'draw'
   const canAct = myTurn && game.phase === 'play'
-  const canTakeDiscard = canDraw && game.discard.length > 0 && (game.rules.takeDiscard !== 'opened' || me.opened)
+  /** May the player take the discard at this index (0 = first discarded)? Mirrors the engine's rules. */
+  const canTakeAt = (i: number) => {
+    if (!canDraw || !game.discard.length) return false
+    const last = game.discard.length - 1
+    const mode = game.rules.takeDiscard
+    if (mode === 'opened') return me.opened && i === last
+    if (mode === 'always') return i === last
+    return i === last || (me.opened && i > 0)
+  }
+  const canTakeDiscard = game.discard.length > 0 && canTakeAt(game.discard.length - 1)
   const owedDiscard = canAct && game.rules.takeDiscard === 'meld' && game.turn.tookDiscard !== null && me.hand.some((t) => t.id === game.turn.tookDiscard)
   const isFresh = (id: number) => !!fresh && fresh.ids.includes(id)
   // Groups on the rack: neighbouring tiles in a row. Valid ones can be melded straight from the rack.
@@ -220,7 +229,7 @@ export function App() {
   }
 
   /** Drag the stock (draw) or the top discard (take it) onto the rack. A tap still works too. */
-  const pileDrag = (e: React.PointerEvent, pile: 'stock' | 'discard', ids: number[], enabled: boolean) => {
+  const pileDrag = (e: React.PointerEvent, pile: 'stock' | 'discard', ids: number[], enabled: boolean, index?: number) => {
     if (!enabled || e.button !== 0) return
     const touch = e.pointerType !== 'mouse'
     const lift = touch ? TOUCH_LIFT : 0
@@ -232,7 +241,7 @@ export function App() {
         if (!moved) return
         justDragged.current = true
         setTimeout(() => { justDragged.current = false }, 50)
-        if (!cancelled && overRack(x, y - lift)) { play({ type: pile === 'stock' ? 'draw' : 'takeDiscard' }); buzz(14) }
+        if (!cancelled && overRack(x, y - lift)) { play(pile === 'stock' ? { type: 'draw' } : { type: 'takeDiscard', index }); buzz(14) }
       },
     })
   }
@@ -251,7 +260,7 @@ export function App() {
 
   const status = game.phase === 'roundOver' ? 'Round over'
     : !myTurn ? `${game.players[game.current].name} is playing…`
-    : canDraw ? (canTakeDiscard && game.rules.takeDiscard === 'meld' ? 'Draw, or take the discard to meld.' : 'Your turn: draw or take the discard.')
+    : canDraw ? (canTakeDiscard && game.rules.takeDiscard === 'meld' ? (me.opened ? 'Draw, or take a discard to meld.' : 'Draw, or take the last discard to meld.') : 'Your turn: draw or take the discard.')
     : owedDiscard ? 'You took the discard: use the highlighted tile in a meld, then discard.'
     : me.opened ? 'Meld, add, then discard.'
     : canOpen ? 'You can open!'
@@ -295,12 +304,22 @@ export function App() {
           <div className={'pile discard-zone' + dropState('discard')} data-drop="discard">
             <div className="muted">Discard</div>
             {game.discard.length ? (
-              <TileView
-                fresh={isFresh(game.discard.at(-1)!.id)}
-                tile={game.discard.at(-1)!}
-                onClick={canTakeDiscard ? () => { if (!justDragged.current) play({ type: 'takeDiscard' }) } : undefined}
-                onPointerDown={(e) => pileDrag(e, 'discard', [game.discard.at(-1)!.id], canTakeDiscard)}
-              />
+              <div className="fan">
+                {game.discard.map((t, i) => {
+                  const can = canTakeAt(i)
+                  return (
+                    <TileView
+                      key={t.id}
+                      small
+                      fresh={isFresh(t.id)}
+                      tile={t}
+                      className={canDraw && !can ? 'dim' : undefined}
+                      onClick={can ? () => { if (!justDragged.current) play({ type: 'takeDiscard', index: i }) } : undefined}
+                      onPointerDown={(e) => pileDrag(e, 'discard', [t.id], can, i)}
+                    />
+                  )
+                })}
+              </div>
             ) : <div className="empty">empty</div>}
           </div>
         </div>

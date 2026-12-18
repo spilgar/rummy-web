@@ -11,7 +11,9 @@ export interface RuleConfig {
   /** The first meld must include at least one run. */
   openingNeedsRun: boolean
   /**
-   * 'meld': anyone may take the last discard, but must use it in a meld (or add it to one) this turn.
+   * 'meld': before opening you may take only the last discard; after opening any discard except the
+   *   very first of the pile (you also pick up every tile above it). Either way the tile you chose must be
+   *   used in a meld (or added to one) this turn.
    * 'opened': only players who have opened may take it, with no strings attached.
    * 'always': anyone may take it, with no strings attached.
    */
@@ -85,7 +87,8 @@ export interface GameState {
 
 export type Move =
   | { type: 'draw' }
-  | { type: 'takeDiscard' }
+  /** index: position in the discard pile (0 = the first discarded). Defaults to the last one. */
+  | { type: 'takeDiscard'; index?: number }
   | { type: 'open'; melds: number[][] }
   | { type: 'meld'; tiles: number[] }
   | { type: 'add'; meldId: number; tiles: number[] }
@@ -172,12 +175,21 @@ export function applyMove(state: GameState, player: number, move: Move): MoveRes
     case 'takeDiscard': {
       if (s.phase !== 'draw') return fail('You already drew this turn.')
       if (s.rules.takeDiscard === 'opened' && !me.opened) return fail('You can take the discard only after you have opened.')
-      const t = s.discard.pop()
-      if (!t) return fail('The discard pile is empty.')
-      me.hand.push(t)
+      if (!s.discard.length) return fail('The discard pile is empty.')
+      const index = move.index ?? s.discard.length - 1
+      if (!Number.isInteger(index) || index < 0 || index >= s.discard.length) return fail('No such discard.')
+      const last = s.discard.length - 1
+      if (s.rules.takeDiscard !== 'meld' && index !== last) return fail('You can only take the last discard.')
+      if (s.rules.takeDiscard === 'meld') {
+        if (!me.opened && index !== last) return fail('Before you open you can only take the last discard.')
+        if (me.opened && index === 0 && last > 0) return fail("You can't take the first discard of the round.")
+      }
+      const taken = s.discard.splice(index)
+      const t = taken[0]
+      me.hand.push(...taken)
       s.phase = 'play'
       s.turn.tookDiscard = t.id
-      say(`takes ${tileLabel(t)} from the discards.`)
+      say(taken.length > 1 ? `takes ${tileLabel(t)} and ${taken.length - 1} more from the discards.` : `takes ${tileLabel(t)} from the discards.`)
       return { ok: true, state: s }
     }
 

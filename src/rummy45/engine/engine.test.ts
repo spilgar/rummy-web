@@ -157,6 +157,23 @@ describe('taking the discard into a meld', () => {
     const d = applyMove(t.state, 1, { type: 'discard', tile: other.id })
     expect(d.ok).toBe(false)
   })
+  it('unopened players can only take the last discard; opened players any but the first', () => {
+    const s = setup()
+    const pile = makeTiles().slice(0, 4)
+    s.discard = pile
+    expect(applyMove(s, 1, { type: 'takeDiscard', index: 1 }).ok).toBe(false)
+    s.players[1].opened = true
+    expect(applyMove(s, 1, { type: 'takeDiscard', index: 0 }).ok).toBe(false)
+    const r = applyMove(s, 1, { type: 'takeDiscard', index: 1 })
+    expect(r.ok).toBe(true)
+    if (!r.ok) return
+    expect(r.state.discard).toHaveLength(1) // only the first remains
+    expect(r.state.players[1].hand).toHaveLength(14 + 3) // the chosen tile and the two above it
+    expect(r.state.turn.tookDiscard).toBe(pile[1].id)
+    // The chosen tile must be melded before discarding anything.
+    const other = r.state.players[1].hand.find((h) => h.id !== pile[1].id)!
+    expect(applyMove(r.state, 1, { type: 'discard', tile: other.id }).ok).toBe(false)
+  })
   it("'opened' mode still blocks players who have not opened", () => {
     const s = setup()
     s.rules = { ...s.rules, takeDiscard: 'opened' }

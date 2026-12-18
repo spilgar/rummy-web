@@ -9,13 +9,14 @@ interface Props {
   /** Just played: pops in with a short highlight. */
   fresh?: boolean
   onClick?: () => void
+  className?: string
   onPointerDown?: (e: React.PointerEvent) => void
   title?: string
 }
 
-export function TileView({ tile, selected, standsFor, small, fresh, onClick, onPointerDown, title }: Props) {
+export function TileView({ tile, selected, standsFor, small, fresh, onClick, className, onPointerDown, title }: Props) {
   const joker = tile.num === null
-  const cls = ['tile', joker ? 'joker' : tile.color, selected && 'selected', small && 'small', fresh && 'fresh', standsFor && 'has-stands', onClick && 'clickable']
+  const cls = ['tile', joker ? 'joker' : tile.color, selected && 'selected', small && 'small', fresh && 'fresh', standsFor && 'has-stands', onClick && 'clickable', className]
     .filter(Boolean)
     .join(' ')
   return (
