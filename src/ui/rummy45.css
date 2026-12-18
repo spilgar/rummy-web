@@ -436,3 +436,35 @@ button.primary { border-radius: 999px; box-shadow: 0 4px 14px color-mix(in srgb,
 @media (orientation: landscape) and (max-height: 520px) { .middle-wrap:has(.meld) .tip { display: none; } }
 .tile.joker.has-stands .stands { font-size: 10px; line-height: 1; bottom: 3px; letter-spacing: -0.02em; }
 .tile.joker.has-stands .num { font-size: 13px; margin-top: -14px; }
+
+/* Declutter pass: one ⋯ menu, scoreboard with turn tag, opening meter, no placeholders or duplicate log. */
+header { gap: 10px; }
+header .menu-btn, header .help-btn.menu-btn { margin-left: auto; font-size: 18px; line-height: 1; }
+header .target { font-size: 13px; }
+.turn-chip { display: none !important; }
+.menu-backdrop { position: fixed; inset: 0; z-index: 25; }
+.menu { position: absolute; top: calc(env(safe-area-inset-top) + 44px); right: max(12px, env(safe-area-inset-right)); display: grid; gap: 2px; min-width: 190px; padding: 6px; border-radius: 14px; background: rgba(14, 18, 30, 0.96); border: 1px solid var(--edge); box-shadow: 0 12px 30px rgba(0, 0, 0, 0.5); }
+.menu button { text-align: left; padding: 10px 12px; border: 0; border-radius: 9px; background: none; color: var(--ink); font-size: 15px; }
+.menu button:hover { background: rgba(255, 255, 255, 0.1); }
+.turn-tag { margin-left: 6px; font-size: 11px; font-weight: 700; color: var(--accent); }
+.opp.active .turn-tag { display: inline; }
+.opp .tcount::before { content: ''; display: inline-block; width: 7px; height: 10px; margin-right: 4px; border-radius: 2px; background: var(--paper); opacity: 0.85; vertical-align: -1px; }
+.open-meter { display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 4px 10px; border-radius: 999px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--edge); min-width: 0; }
+.open-meter .bar { flex: 1; min-width: 36px; height: 6px; border-radius: 3px; background: rgba(255, 255, 255, 0.15); overflow: hidden; }
+.open-meter .bar i { display: block; height: 100%; background: var(--accent); transition: width 0.2s; }
+.open-meter.ready .bar i { background: var(--ok); }
+.open-meter .run { opacity: 0.8; white-space: nowrap; }
+.open-meter .run.ok { color: var(--ok); opacity: 1; }
+.open-meter > span:first-child { white-space: nowrap; }
+.mine-meter:empty { display: none; }
+.sort-float .open-meter { background: rgba(10, 14, 24, 0.7); }
+@media (orientation: landscape) and (max-height: 520px) { .mine-meter { display: none; } }
+@media not all and (orientation: landscape) and (max-height: 520px) { .sort-float .open-meter { display: none; } }
+.status:has(.status-text:empty) { justify-content: flex-end; }
+.opp .badge:not(.offline) { font-size: 0; width: auto; height: auto; padding: 0; margin-left: 5px; background: none; display: inline; }
+.opp .badge:not(.offline)::after { content: '✓'; font-size: 13px; font-weight: 700; color: var(--ok); }
+@media (orientation: landscape) and (max-height: 520px) {
+  .sort-float { flex-direction: column; align-items: flex-start; max-width: 44%; }
+  .sort-float .open-meter { width: 100%; }
+  .tip { bottom: 64px; }
+}
