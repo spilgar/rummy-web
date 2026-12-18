@@ -413,15 +413,6 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   }
   const swap = (meldId: number) => play({ type: 'swapJoker', meldId, tile: selected[0] })
 
-  const showMeter = game.phase !== 'roundOver' && !me.opened
-  const meter = showMeter ? (
-    <div className={'open-meter' + (canOpen ? ' ready' : '')}>
-      <span>{t('meter')} <b>{Math.min(openTotal, 999)}</b> / {game.rules.openingPoints}</span>
-      <span className="bar"><i style={{ width: Math.min(100, (openTotal / game.rules.openingPoints) * 100) + '%' }} /></span>
-      {game.rules.openingNeedsRun && <span className={'run' + (hasRun ? ' ok' : '')}>{hasRun ? '✓' : '✗'} {t('meter.run')}</span>}
-    </div>
-  ) : null
-
   const status = game.phase === 'roundOver' ? t('st.over')
     : !myTurn ? ''
     : canDraw ? (canTakeDiscard && game.rules.takeDiscard === 'meld' ? t(me.opened ? 'st.drawOpenedTake' : 'st.drawTakeLast') : t('st.draw'))
@@ -519,7 +510,6 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
       {/* Landscape has no status row: refusals and Undo float over the table instead. */}
       {error && <div className="err-float">{tr(error)}</div>}
       {myTurn && undoStack.length > 0 && <button className="undo-float" onClick={undo}>{t('undo')}</button>}
-      <div className="sort-float">{meter}</div>
       </div>
 
       <section className="mine">
