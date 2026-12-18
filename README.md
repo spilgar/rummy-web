@@ -46,3 +46,14 @@ Rule of thumb: R3F does not hide Three.js. Every JSX tag is a Three.js object, a
 
 - Uses `WebGLRenderer` for a simple start. Stage 4 of the plan moves to `WebGPURenderer` and TSL.
 - R3F prints a `THREE.Clock` deprecation warning in the console. It comes from inside R3F, not this code, and is harmless.
+
+## Rummy 45
+
+A playable Romanian tile rummy at `/rummy45/` (`npm run dev`, then open the page). 2D for now; 3D comes later.
+
+- `src/rummy45/engine/` is pure TypeScript with no React or DOM: tiles, meld validation, game state and moves, and a greedy bot. `npm test` runs the Vitest suite, which includes bots playing 40 full rounds against each other.
+- `src/rummy45/ui/` is the React table. It only reads game state and sends moves to the engine.
+- House rules live in `RuleConfig` (`src/rummy45/engine/game.ts`): points to open (45 or 50), who may take the discard, close and trump bonuses, hand penalty. The deal screen exposes the main ones.
+- `?seed=123` on the page URL replays a specific deal.
+
+Rules followed: 106 tiles with 2 jokers; the first player gets 15 tiles and the rest 14; open with at least 45 points including a run; a joker is worth what it replaces when you open and 50 afterwards; you can swap a real tile for a joker on the table once you have opened; you cannot close on the turn you open; the turned-up trump tile gives +50 if you meld its twin, and a trump of 1 or a joker doubles the round.
