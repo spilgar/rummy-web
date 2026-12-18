@@ -18,6 +18,7 @@ export function TileView({ tile, selected, standsFor, small, onClick, title }: P
   return (
     <button className={cls} onClick={onClick} disabled={!onClick} title={title ?? standsFor} data-testid={`tile-${tile.id}`}>
       <span className="num">{joker ? '☺' : tile.num}</span>
+      {!joker && <span className="pip" />}
       {standsFor && <span className="stands">{standsFor}</span>}
     </button>
   )

@@ -2,32 +2,19 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { DEFAULT_RULES, type GameState, type Move, type RuleConfig, applyMove, deal, newGame } from '../engine/game'
 import { arrangeTiles, openingValue } from '../engine/melds'
 import { planTurn } from '../engine/bot'
-import { type Tile, faceValue, isJoker, tileLabel } from '../engine/tiles'
+import { isJoker } from '../engine/tiles'
 import { TileView } from './TileView'
+import { RackBoard } from './Rack'
+import { COLS, type Rack, autoSort, emptyRack, groupsOf, syncRack } from './rackLogic'
 
 const HUMAN = 0
-const COLOR_ORDER = ['red', 'yellow', 'blue', 'black']
-
-function sortByRun(hand: Tile[]) {
-  return hand.slice().sort((a, b) => {
-    if (isJoker(a) !== isJoker(b)) return isJoker(a) ? 1 : -1
-    return COLOR_ORDER.indexOf(a.color ?? '') - COLOR_ORDER.indexOf(b.color ?? '') || (a.num ?? 0) - (b.num ?? 0)
-  })
-}
-function sortBySet(hand: Tile[]) {
-  return hand.slice().sort((a, b) => {
-    if (isJoker(a) !== isJoker(b)) return isJoker(a) ? 1 : -1
-    return (a.num ?? 0) - (b.num ?? 0) || COLOR_ORDER.indexOf(a.color ?? '') - COLOR_ORDER.indexOf(b.color ?? '')
-  })
-}
-
 export function App() {
+  const cols = COLS // 12 slots per row on every screen; tile size scales with the width
   const [rules, setRules] = useState<RuleConfig>(DEFAULT_RULES)
   const [botCount, setBotCount] = useState(1)
   const [game, setGame] = useState<GameState | null>(null)
-  const [order, setOrder] = useState<number[]>([]) // hand display order (tile ids)
+  const [rack, setRack] = useState<Rack>(() => emptyRack(cols)) // where the player has put each tile
   const [selected, setSelected] = useState<number[]>([])
-  const [staged, setStaged] = useState<number[][]>([]) // melds prepared for the opening
   const [error, setError] = useState('')
   const botRun = useRef(0)
 
@@ -35,19 +22,14 @@ export function App() {
     const names = [{ name: 'You', isBot: false }, ...Array.from({ length: botCount }, (_, i) => ({ name: `Bot ${i + 1}`, isBot: true }))]
     const seedParam = new URLSearchParams(location.search).get('seed') // ?seed=123 replays a deal
     setGame(newGame(names, seedParam ? +seedParam : Math.floor(Math.random() * 1e9), rules))
-    setSelected([]); setStaged([]); setError('')
+    setSelected([]); setRack(emptyRack()); setError('')
   }
 
-  // Keep the hand's visual order stable across moves; new tiles go to the right.
+  // The rack always matches the hand: new tiles land after the last one, tiles you placed stay put.
   const me = game?.players[HUMAN]
-  const hand = useMemo(() => {
-    if (!me) return []
-    const known = order.filter((id) => me.hand.some((t) => t.id === id))
-    const fresh = me.hand.filter((t) => !known.includes(t.id)).map((t) => t.id)
-    const ids = [...known, ...fresh]
-    return ids.map((id) => me.hand.find((t) => t.id === id)!)
-  }, [me, order])
-  useEffect(() => { if (hand.length) setOrder(hand.map((t) => t.id)) }, [hand.map((t) => t.id).join(',')]) // eslint-disable-line
+  const tileMap = useMemo(() => new Map((me?.hand ?? []).map((t) => [t.id, t])), [me])
+  const view = useMemo(() => syncRack(rack, (me?.hand ?? []).map((t) => t.id)), [rack, me])
+  const groups = useMemo(() => groupsOf(view, cols), [view, cols])
 
   const play = (move: Move, player = HUMAN): boolean => {
     if (!game) return false
@@ -55,7 +37,7 @@ export function App() {
     if (!r.ok) { setError(r.error); return false }
     setError('')
     setGame(r.state)
-    setSelected([]); setStaged([])
+    setSelected([])
     return true
   }
 
@@ -111,44 +93,47 @@ export function App() {
   const myTurn = game.current === HUMAN && game.phase !== 'roundOver'
   const canDraw = myTurn && game.phase === 'draw'
   const canAct = myTurn && game.phase === 'play'
-  const selTiles = selected.map((id) => hand.find((t) => t.id === id)!).filter(Boolean)
-  const preview = selTiles.length >= 3 ? arrangeTiles(selTiles) : null
-  const stagedTotal = staged.reduce((sum, ids) => {
-    const a = arrangeTiles(ids.map((id) => hand.find((t) => t.id === id)!))
-    return sum + (a ? openingValue(a) : 0)
-  }, 0)
-  const previewValue = preview ? openingValue(preview) : 0
-  const stagedIds = new Set(staged.flat())
+  // Groups on the rack: neighbouring tiles in a row. Valid ones can be melded straight from the rack.
+  const info = groups.map((g) => {
+    const ts = g.ids.map((id) => tileMap.get(id)!)
+    const a = ts.length >= 3 ? arrangeTiles(ts) : null
+    return { g, a, value: a ? openingValue(a) : 0 }
+  })
+  const validGroups = info.filter((i) => i.a)
+  const openTotal = validGroups.reduce((n, i) => n + i.value, 0)
+  const hasRun = validGroups.some((i) => i.a!.kind === 'run')
+  const canOpen = canAct && !me.opened && openTotal >= game.rules.openingPoints && (!game.rules.openingNeedsRun || hasRun)
 
-  const toggle = (id: number) => {
-    if (!canAct || stagedIds.has(id)) return
-    setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
-  }
+  // Tiles in a valid run or set get a green edge on the rack.
+  const validIds = new Set(validGroups.flatMap((i) => i.g.ids))
 
-  const stage = () => {
-    if (!preview) return setError('Select 3 or more tiles that form a valid run or set.')
-    setStaged([...staged, selected]); setSelected([]); setError('')
+  /** Meld every valid group on the rack, one after the other, stopping at the first the rules refuse. */
+  const meldAll = () => {
+    let s = game
+    for (const i of validGroups) {
+      const r = applyMove(s, HUMAN, { type: 'meld', tiles: i.g.ids })
+      if (!r.ok) { setError(r.error); break }
+      s = r.state
+    }
+    if (s !== game) { setGame(s); setSelected([]); if (s.log.length > game.log.length) setError('') }
   }
-  const open = () => {
-    const melds = preview ? [...staged, selected] : staged
-    play({ type: 'open', melds })
-  }
+  const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
+  const open = () => play({ type: 'open', melds: validGroups.map((i) => i.g.ids) })
   const discard = () => {
-    if (selected.length !== 1) return setError('Select exactly one tile to discard.')
+    if (selected.length !== 1) return setError('Click exactly one tile to discard.')
     play({ type: 'discard', tile: selected[0] })
   }
   const add = (meldId: number) => {
-    if (!selected.length) return setError('Select tile(s) in your hand first.')
+    if (!selected.length) return setError('Click tile(s) in your hand first.')
     play({ type: 'add', meldId, tiles: selected })
   }
   const swap = (meldId: number) => play({ type: 'swapJoker', meldId, tile: selected[0] })
 
-  const total = (stagedTotal + previewValue)
   const status = game.phase === 'roundOver' ? 'Round over'
     : !myTurn ? `${game.players[game.current].name} is playing…`
-    : canDraw ? 'Your turn: draw from the stock or take the discard.'
-    : me.opened ? 'Meld, add to melds, then discard one tile.'
-    : `Select tiles and stage melds. Opening needs ${game.rules.openingPoints} points${game.rules.openingNeedsRun ? ' and a run' : ''}.`
+    : canDraw ? 'Your turn: draw or take the discard.'
+    : me.opened ? 'Meld, add, then discard.'
+    : `Open: ${game.rules.openingPoints} points${game.rules.openingNeedsRun ? ' and a run' : ''}.`
 
   return (
     <div className="table">
@@ -209,42 +194,35 @@ export function App() {
 
       <section className="mine">
         <div className="status">
-          <span>{status}</span>
-          {error && <span className="error">{error}</span>}
+          <span className={'status-text' + (error ? ' error' : '')}>{error || status}</span>
+          <span className="sorts">
+            <button onClick={() => setRack(autoSort(me.hand, 'runs', cols))} title="Group by colour, in number order">Colour</button>
+            <button onClick={() => setRack(autoSort(me.hand, 'sets', cols))} title="Group by number">Number</button>
+          </span>
         </div>
-        {staged.length > 0 && (
-          <div className="staged">
-            {staged.map((ids, i) => (
-              <div key={i} className="meld-tiles staged-meld">
-                {ids.map((id) => <TileView key={id} tile={hand.find((t) => t.id === id)!} small />)}
-                <button onClick={() => setStaged(staged.filter((_, j) => j !== i))}>✕</button>
-              </div>
-            ))}
-          </div>
-        )}
-        <div className="hand">
-          {hand.map((t) => (
-            <TileView key={t.id} tile={t} selected={selected.includes(t.id)} onClick={canAct && !stagedIds.has(t.id) ? () => toggle(t.id) : undefined}
-              title={`${tileLabel(t)} (${faceValue(t)})`} />
-          ))}
-        </div>
+        <RackBoard
+          rack={view}
+          tiles={tileMap}
+          selected={selected}
+          validIds={validIds}
+          canSelect={canAct}
+          cols={cols}
+          onChange={setRack}
+          onToggle={toggle}
+        />
         <div className="actions">
-          <button onClick={() => setOrder(sortByRun(hand).map((t) => t.id))}>Sort 1-2-3</button>
-          <button onClick={() => setOrder(sortBySet(hand).map((t) => t.id))}>Sort by number</button>
+          <span className="muted hint">Drag tiles to arrange. A green edge means a valid run or set. Click a tile to select it.</span>
           <span className="spacer" />
           {canAct && !me.opened && (
             <>
-              <span className={'counter' + (total >= game.rules.openingPoints ? ' ok' : '')}>
-                {total} / {game.rules.openingPoints}
+              <span className={'counter' + (canOpen ? ' ok' : '')}>
+                {openTotal} / {game.rules.openingPoints}
               </span>
-              <button disabled={!preview} onClick={stage}>Stage meld</button>
-              <button className="primary" disabled={total < game.rules.openingPoints} onClick={open}>Open</button>
+              <button className="primary" disabled={!canOpen} onClick={open}>Open</button>
             </>
           )}
-          {canAct && me.opened && (
-            <button disabled={!preview} onClick={() => play({ type: 'meld', tiles: selected })}>
-              Meld{preview ? ` (${preview.kind})` : ''}
-            </button>
+          {canAct && me.opened && validGroups.length > 0 && (
+            <button className="primary" onClick={meldAll}>Meld{validGroups.length > 1 ? ` ${validGroups.length}` : ''}</button>
           )}
           <button className="primary" disabled={!canAct || selected.length !== 1} onClick={discard}>Discard</button>
         </div>
@@ -266,7 +244,7 @@ export function App() {
                 ))}
               </tbody>
             </table>
-            <button className="primary" onClick={() => { setSelected([]); setStaged([]); setGame(deal(game)) }}>Next round</button>
+            <button className="primary" onClick={() => { setSelected([]); setGame(deal(game)) }}>Next round</button>
           </div>
         </div>
       )}
