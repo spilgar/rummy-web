@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { DEFAULT_RULES, type GameState, type Move, type RuleConfig, applyMove, deal, newGame } from '../engine/game'
-import { arrangeTiles, openingValue } from '../engine/melds'
+import { msg } from '../i18n/msg'
+import { arrange, arrangeTiles, openingValue, pinned } from '../engine/melds'
 import { type BotLevel, planTurn } from '../engine/bot'
 import { isJoker } from '../engine/tiles'
 import { TileView } from './TileView'
@@ -10,8 +11,13 @@ import { COLS, WIDE_COLS, type Rack, autoSort, emptyRack, groupsOf, reflowRack, 
 import { RulesDialog, FirstRunTip } from './RulesDialog'
 import { Confetti } from './Confetti'
 import { sfx, soundOn, setSoundOn } from './sound'
+import { t, tr, YOU, useLang } from '../i18n'
+import { LangPicker } from './LangPicker'
+import { DiscardsSheet } from './DiscardsSheet'
 
 // Phones in landscape and desktop-sized windows have room for 14 slots per rack row.
+/** How many of the newest discards stay on the table; the rest are one tap away in the Discards sheet. */
+const STRIP = 8
 const LANDSCAPE_Q = '(orientation: landscape) and (max-height: 520px), (min-width: 900px)'
 
 /** Wiring for an online game: the server's masked game view plus ways to act on it. */
@@ -52,6 +58,7 @@ function loadSave(): Saved | null {
 }
 
 export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: () => void }) {
+  useLang() // re-render when the language changes
   const HUMAN = online ? online.seat : 0
   const [saved] = useState(() => (online ? null : loadSave())) // an online game is never restored from a local save
   // 12 slots per row, 14 on landscape phones (spare slots for gaps); tile size scales with the screen.
@@ -120,6 +127,8 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   const [confirmNew, setConfirmNew] = useState(false)
   const [showRules, setShowRules] = useState(false)
   const [showLog, setShowLog] = useState(false)
+  const [showDiscards, setShowDiscards] = useState(false)
+  const [pickIdx, setPickIdx] = useState<number | null>(null) // discard picked in the Discards sheet
   const [sound, setSound] = useState(soundOn)
   const [speed, setSpeed] = useState<'slow' | 'normal' | 'fast'>(() => { try { const v = localStorage.getItem('rummy45:speed'); return v === 'slow' || v === 'fast' ? v : 'normal' } catch { return 'normal' } })
   const pace = { slow: 1.7, normal: 1, fast: 0.35 }[speed]
@@ -135,7 +144,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   const [fresh, setFresh] = useState<{ ids: number[]; text: string; who: number; n: number } | null>(null)
 
   const start = () => {
-    const names = [{ name: 'You', isBot: new URLSearchParams(location.search).has('auto') /* ?auto: watch bots play */ }, ...Array.from({ length: botCount }, (_, i) => ({ name: `Bot ${i + 1}`, isBot: true }))]
+    const names = [{ name: YOU, isBot: new URLSearchParams(location.search).has('auto') /* ?auto: watch bots play */ }, ...Array.from({ length: botCount }, (_, i) => ({ name: `Bot ${i + 1}`, isBot: true }))]
     const seedParam = new URLSearchParams(location.search).get('seed') // ?seed=123 replays a deal
     setGame(newGame(names, seedParam ? +seedParam : Math.floor(Math.random() * 1e9), rules))
     setSelected([]); setRack(emptyRack(cols)); setError(''); setUndoStack([]); setFresh(null); setHistory([])
@@ -236,44 +245,45 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   if (!game || !me) {
     return (
       <div className="setup">
-        <h1>Rummy 45 <button className="help-btn" onClick={() => setShowRules(true)} aria-label="Rules">?</button></h1>
-        <p className="intro">Romanian tile rummy. Open with 45 points and a run, then meld, extend, swap jokers and close.</p>
-        <label>Opponents
+        <h1>Rummy 45 <button className="help-btn" onClick={() => setShowRules(true)} aria-label={t('rulesBtn')}>?</button></h1>
+        <p className="intro">{t('intro')}</p>
+        <LangPicker />
+        <label>{t('opponents')}
           <select value={botCount} onChange={(e) => setBotCount(+e.target.value)}>
-            <option value={1}>1 bot</option><option value={2}>2 bots</option><option value={3}>3 bots</option>
+            <option value={1}>{t('bots.1')}</option><option value={2}>{t('bots.2')}</option><option value={3}>{t('bots.3')}</option>
           </select>
         </label>
-        <label>Bot level
+        <label>{t('botLevel')}
           <select value={level} onChange={(e) => setLevel(e.target.value as BotLevel)}>
-            <option value="easy">Easy</option><option value="normal">Normal</option>
+            <option value="easy">{t('level.easy')}</option><option value="normal">{t('level.normal')}</option>
           </select>
         </label>
-        <label>Bot speed
+        <label>{t('botSpeed')}
           <select value={speed} onChange={(e) => { const v = e.target.value as 'slow' | 'normal' | 'fast'; setSpeed(v); try { localStorage.setItem('rummy45:speed', v) } catch { /* ignore */ } }}>
-            <option value="slow">Slow</option><option value="normal">Normal</option><option value="fast">Fast</option>
+            <option value="slow">{t('speed.slow')}</option><option value="normal">{t('speed.normal')}</option><option value="fast">{t('speed.fast')}</option>
           </select>
         </label>
-        <label>Play to
+        <label>{t('playTo')}
           <select value={target} onChange={(e) => setTarget(+e.target.value)}>
-            <option value={0}>One round</option><option value={100}>100 points</option>
-            <option value={200}>200 points</option><option value={300}>300 points</option>
+            <option value={0}>{t('playTo.0')}</option><option value={100}>{t('playTo.n', { n: 100 })}</option>
+            <option value={200}>{t('playTo.n', { n: 200 })}</option><option value={300}>{t('playTo.n', { n: 300 })}</option>
           </select>
         </label>
-        <label>Points to open
+        <label>{t('openPoints')}
           <select value={rules.openingPoints} onChange={(e) => setRules({ ...rules, openingPoints: +e.target.value })}>
             <option value={45}>45</option><option value={50}>50</option>
           </select>
         </label>
-        <label>Taking from the discard
+        <label>{t('takeDiscard')}
           <select value={rules.takeDiscard} onChange={(e) => setRules({ ...rules, takeDiscard: e.target.value as RuleConfig['takeDiscard'] })}>
-            <option value="meld">House rule: must meld it</option>
-            <option value="opened">Only after you have opened</option>
-            <option value="always">Anyone, no strings attached</option>
+            <option value="meld">{t('take.meld')}</option>
+            <option value="opened">{t('take.opened')}</option>
+            <option value="always">{t('take.always')}</option>
           </select>
         </label>
-        <label className="check"><input type="checkbox" checked={rules.handPenalty} onChange={(e) => setRules({ ...rules, handPenalty: e.target.checked })} /> Subtract tiles left in hand</label>
-        <button className="primary" onClick={start}>Deal</button>
-        {onPlayOnline && <button onClick={onPlayOnline}>Play with friends online</button>}
+        <label className="check"><input type="checkbox" checked={rules.handPenalty} onChange={(e) => setRules({ ...rules, handPenalty: e.target.checked })} /> {t('handPenalty')}</label>
+        <button className="primary" onClick={start}>{t('deal')}</button>
+        {onPlayOnline && <button onClick={onPlayOnline}>{t('playOnline')}</button>}
         {showRules && <RulesDialog rules={rules} onClose={() => setShowRules(false)} />}
       </div>
     )
@@ -293,6 +303,9 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   }
   const canTakeDiscard = game.discard.length > 0 && canTakeAt(game.discard.length - 1)
   const owedDiscard = canAct && game.rules.takeDiscard === 'meld' && game.turn.tookDiscard !== null && me.hand.some((t) => t.id === game.turn.tookDiscard)
+  /** Table melds the given tiles could be added to right now (for the hint on the table). */
+  const fitting = (ids: number[]) => new Set(ids.length && canAct && me.opened ? game.melds.filter((m) => applyMove(game, HUMAN, { type: 'add', meldId: m.id, tiles: ids }).ok).map((m) => m.id) : [])
+  const fitIds = fitting(selected)
   const isFresh = (id: number) => !!fresh && fresh.ids.includes(id)
   // Groups on the rack: neighbouring tiles in a row. Valid ones can be melded straight from the rack.
   const info = groups.map((g) => {
@@ -321,10 +334,10 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   }
   /** What dropping these tiles on a zone would do: one move, or why not. */
   const planDrop = (target: string, ids: number[]): { move: Move } | { error: string } => {
-    if (!canAct) return { error: myTurn ? 'Draw first.' : 'Wait for your turn.' }
+    if (!canAct) return { error: msg(myTurn ? 'ui.drawFirst' : 'ui.wait') }
     const attempt = (m: Move) => { const r = applyMove(game, HUMAN, m); return r.ok ? null : r.error }
     if (target === 'discard') {
-      if (ids.length !== 1) return { error: 'Drop one tile on the discard pile.' }
+      if (ids.length !== 1) return { error: msg('ui.oneTileDiscard') }
       const m: Move = { type: 'discard', tile: ids[0] }
       const err = attempt(m)
       return err ? { error: err } : { move: m }
@@ -332,7 +345,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
     if (target.startsWith('meld:')) {
       const meldId = +target.slice(5)
       const meld = game.melds.find((m) => m.id === meldId)
-      if (!meld) return { error: 'No such meld.' }
+      if (!meld) return { error: msg('ui.noMeld') }
       const add: Move = { type: 'add', meldId, tiles: ids }
       const err = attempt(add)
       if (!err) return { move: add }
@@ -344,11 +357,11 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
     }
     // Dropped on the table: open, or meld the group the tile belongs to (or the selected tiles).
     if (!me.opened) {
-      if (!canOpen) return { error: `Opening needs ${game.rules.openingPoints} points${game.rules.openingNeedsRun ? ' and a run' : ''}; you have ${openTotal}.` }
+      if (!canOpen) return { error: msg(game.rules.openingNeedsRun ? 'ui.openNeedsRun' : 'ui.openNeeds', { pts: game.rules.openingPoints, have: openTotal }) }
       return { move: { type: 'open', melds: validGroups.map((i) => i.g.ids) } }
     }
     const group = ids.length > 1 ? ids : validGroups.find((i) => i.g.ids.includes(ids[0]))?.g.ids
-    if (!group) return { error: 'Drag a tile from a green-edged group, or select the tiles of a meld first.' }
+    if (!group) return { error: msg('ui.dragGroup') }
     const m: Move = { type: 'meld', tiles: group }
     const err = attempt(m)
     return err ? { error: err } : { move: m }
@@ -386,48 +399,48 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
   const open = () => play({ type: 'open', melds: validGroups.map((i) => i.g.ids) })
   const discard = () => {
-    if (selected.length !== 1) return setError('Click exactly one tile to discard.')
+    if (selected.length !== 1) return setError(msg('ui.clickOne'))
     play({ type: 'discard', tile: selected[0] })
   }
   const add = (meldId: number) => {
-    if (!selected.length) return setError('Click tile(s) in your hand first.')
+    if (!selected.length) return setError(msg('ui.clickTiles'))
     play({ type: 'add', meldId, tiles: selected })
   }
   const swap = (meldId: number) => play({ type: 'swapJoker', meldId, tile: selected[0] })
 
-  const status = game.phase === 'roundOver' ? 'Round over'
-    : !myTurn ? `${game.players[game.current].name} is playing…`
-    : canDraw ? (canTakeDiscard && game.rules.takeDiscard === 'meld' ? (me.opened ? 'Draw, or take a discard to meld.' : 'Draw, or take the last discard to meld.') : 'Your turn: draw or take the discard.')
-    : owedDiscard ? 'You took the discard: use the highlighted tile in a meld, then discard.'
-    : me.opened ? 'Meld, add, then discard.'
-    : canOpen ? 'You can open!'
-    : `Open: ${game.rules.openingPoints} pts${game.rules.openingNeedsRun ? ' + a run' : ''} · you have ${openTotal}`
+  const status = game.phase === 'roundOver' ? t('st.over')
+    : !myTurn ? t('st.playing', { p: game.players[game.current].name })
+    : canDraw ? (canTakeDiscard && game.rules.takeDiscard === 'meld' ? t(me.opened ? 'st.drawOpenedTake' : 'st.drawTakeLast') : t('st.draw'))
+    : owedDiscard ? t('st.owed')
+    : me.opened ? t('st.meldAdd')
+    : canOpen ? t('st.canOpen')
+    : t('st.needOpen', { pts: game.rules.openingPoints, run: game.rules.openingNeedsRun ? t('st.needOpen.run') : '', have: openTotal })
 
   return (
     <div className="table">
       <header>
-        <strong>Round {game.round}</strong>
-        <span className="trump">Trump: <TileView tile={game.trump} small /></span>
-        {game.double && <span className="badge">Double round</span>}
+        <strong>{t('round', { n: game.round })}</strong>
+        <span className="trump">{t('trump')} <TileView tile={game.trump} small /></span>
+        {game.double && <span className="badge">{t('double')}</span>}
         {game.phase !== 'roundOver' && (
-          <span className={'turn-chip' + (myTurn ? ' yours' : '')}>{myTurn ? 'Your turn' : `${game.players[game.current].name}…`}</span>
+          <span className={'turn-chip' + (myTurn ? ' yours' : '')}>{myTurn ? t('yourTurn') : `${tr(game.players[game.current].name)}…`}</span>
         )}
-        <button className="help-btn" onClick={() => setShowLog(true)} aria-label="Scores and log" title="Scores and log">≡</button>
-        <button className="help-btn" onClick={() => setShowRules(true)} aria-label="Rules">?</button>
-        {(!online || online.isHost) && <button onClick={() => (game.phase === 'roundOver' ? leaveGame() : setConfirmNew(true))}>{online ? 'Lobby' : 'New game'}</button>}
+        <button className="help-btn" onClick={() => setShowLog(true)} aria-label={t('scoresLog')} title={t('scoresLog')}>≡</button>
+        <button className="help-btn" onClick={() => setShowRules(true)} aria-label={t('rulesBtn')}>?</button>
+        {(!online || online.isHost) && <button onClick={() => (game.phase === 'roundOver' ? leaveGame() : setConfirmNew(true))}>{online ? t('lobby') : t('newGame')}</button>}
       </header>
 
       <section className="opponents">
         {game.players.map((p, i) => (
           <div key={i} className={'opp' + (i === HUMAN ? ' me' : '') + (game.current === i && game.phase !== 'roundOver' ? ' active' : '')}>
-            <div><strong>{p.name}</strong> {online && i !== HUMAN && !p.isBot && !online.connected[i] && <span className="badge offline">offline</span>} {p.opened && <span className="badge">opened</span>}</div>
+            <div><strong>{tr(p.name)}</strong> {online && i !== HUMAN && !p.isBot && !online.connected[i] && <span className="badge offline">{t('offline')}</span>} {p.opened && <span className="badge">{t('opened')}</span>}</div>
             {i !== HUMAN && <div className="backs">{p.hand.map((t) => <span key={t.id} className="back" />)}</div>}
-            <div className="muted">{p.hand.length}<span className="tw"> tiles</span> · <b>{p.total}</b><span className="tw"> pts</span></div>
+            <div className="muted">{p.hand.length}<span className="tw">{t('tiles')}</span> · <b>{p.total}</b><span className="tw">{t('pts')}</span></div>
           </div>
         ))}
       </section>
 
-      <div className="toast-slot">{fresh && fresh.who !== HUMAN && <div key={fresh.n} className="toast">{fresh.text}</div>}</div>
+      <div className="toast-slot">{fresh && fresh.who !== HUMAN && <div key={fresh.n} className="toast">{tr(fresh.text)}</div>}</div>
 
       <div className="middle-wrap">
       <FirstRunTip rules={game.rules} onRules={() => setShowRules(true)} />
@@ -439,13 +452,15 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
             onPointerDown={(e) => pileDrag(e, 'stock', [], canDraw && game.stock.length > 0)}
             onClick={() => { if (!justDragged.current) play({ type: 'draw' }) }}
           >
-            Stock<br /><b>{game.stock.length}</b>
+            {t('stock')}<br /><b>{game.stock.length}</b>
           </button>
           <div className={'pile discard-zone' + dropState('discard')} data-drop="discard">
-            <div className="muted">Discard</div>
+            <div className="muted">{t('discard')} {game.discard.length > 0 && <button className="pile-all" onClick={() => { setPickIdx(null); setShowDiscards(true) }}>{t('discardsAll', { n: game.discard.length })}</button>}</div>
             {game.discard.length ? (
               <div className="fan">
-                {game.discard.map((t, i) => {
+                {game.discard.map((tile, i) => {
+                  if (i < game.discard.length - STRIP) return null
+                  const t = tile
                   const can = canTakeAt(i)
                   return (
                     <TileView
@@ -460,46 +475,46 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
                   )
                 })}
               </div>
-            ) : <div className="empty">empty</div>}
+            ) : <div className="empty">{t('empty')}</div>}
           </div>
         </div>
         <div className="melds">
-          {game.melds.length === 0 && <div className="muted">No melds on the table yet.</div>}
+          {game.melds.length === 0 && <div className="muted">{t('noMelds')}</div>}
           {game.melds.map((m) => {
             const hasJoker = m.slots.some((s) => isJoker(s.tile))
             const canSwap = canAct && me.opened && selected.length === 1 && hasJoker && applyMove(game, HUMAN, { type: 'swapJoker', meldId: m.id, tile: selected[0] }).ok
-            const canAdd = canAct && me.opened && selected.length > 0
+            const canAdd = fitIds.has(m.id)
             return (
-              <div key={m.id} className={'meld' + (canAdd ? ' can-add' : '') + dropState(`meld:${m.id}`)} data-drop={`meld:${m.id}`} onClick={canAdd ? () => add(m.id) : undefined}>
-                <div className="meld-owner">{game.players[m.owner].name}</div>
+              <div key={m.id} className={'meld' + (canAdd ? ' can-add' : selected.length && canAct && me.opened ? ' no-fit' : '') + dropState(`meld:${m.id}`)} data-drop={`meld:${m.id}`} onClick={canAdd ? () => add(m.id) : undefined}>
+                <div className="meld-owner">{tr(game.players[m.owner].name)}</div>
                 <div className="meld-tiles">
                   {m.slots.map((s) => (
-                    <TileView key={s.tile.id} tile={s.tile} small fresh={isFresh(s.tile.id)} standsFor={isJoker(s.tile) ? `${s.color} ${s.num === 14 ? 1 : s.num}` : undefined} />
+                    <TileView key={s.tile.id} tile={s.tile} small fresh={isFresh(s.tile.id)} standsFor={isJoker(s.tile) ? tr(msg('tile', { color: msg(`color.${s.color}`), num: s.num === 14 ? 1 : s.num })) : undefined} />
                   ))}
                 </div>
-                {canSwap && <button className="swap" onClick={(e) => { e.stopPropagation(); swap(m.id) }}>Swap joker</button>}
+                {canSwap && <button className="swap" onClick={(e) => { e.stopPropagation(); swap(m.id) }}>{t('swapJoker')}</button>}
               </div>
             )
           })}
         </div>
       </section>
-      {canOpen && <button className="primary open-btn" onClick={open}>Open · {openTotal}</button>}
+      {canOpen && <button className="primary open-btn" onClick={open}>{t('open', { n: openTotal })}</button>}
       {/* Landscape has no status row: refusals and Undo float over the table instead. */}
-      {error && <div className="err-float">{error}</div>}
-      {myTurn && undoStack.length > 0 && <button className="undo-float" onClick={undo}>↶ Undo</button>}
+      {error && <div className="err-float">{tr(error)}</div>}
+      {myTurn && undoStack.length > 0 && <button className="undo-float" onClick={undo}>{t('undo')}</button>}
       <div className="sort-float">
-        <button onClick={() => setRack(autoSort(me.hand, 'runs', cols))} title="Group by colour, in number order">Colour</button>
-        <button onClick={() => setRack(autoSort(me.hand, 'sets', cols))} title="Group by number">Number</button>
+        <button onClick={() => setRack(autoSort(me.hand, 'runs', cols))} title={t('sortColourTitle')}>{t('sortColour')}</button>
+        <button onClick={() => setRack(autoSort(me.hand, 'sets', cols))} title={t('sortNumberTitle')}>{t('sortNumber')}</button>
       </div>
       </div>
 
       <section className="mine">
         <div className="status">
-          <span className={'status-text' + (error ? ' error' : '')}>{error || status}</span>
+          <span className={'status-text' + (error ? ' error' : '')}>{error ? tr(error) : status}</span>
           <span className="sorts">
-            {myTurn && undoStack.length > 0 && <button className="undo" onClick={undo} title="Undo your last move">↶ Undo</button>}
-            <button onClick={() => setRack(autoSort(me.hand, 'runs', cols))} title="Group by colour, in number order">Colour</button>
-            <button onClick={() => setRack(autoSort(me.hand, 'sets', cols))} title="Group by number">Number</button>
+            {myTurn && undoStack.length > 0 && <button className="undo" onClick={undo} title={t('undoTitle')}>{t('undo')}</button>}
+            <button onClick={() => setRack(autoSort(me.hand, 'runs', cols))} title={t('sortColourTitle')}>{t('sortColour')}</button>
+            <button onClick={() => setRack(autoSort(me.hand, 'sets', cols))} title={t('sortNumberTitle')}>{t('sortNumber')}</button>
           </span>
         </div>
         <div className={'rack-zone' + (dragView?.pile && dragView.target === 'rack' ? ' drop-ok' : dragView?.pile ? ' drop-cand' : '')}>
@@ -517,7 +532,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
           onDropOut={dropOut}
         />
         </div>
-        <div className="log">{game.log.slice(-4).map((l, i) => <div key={i}>{l}</div>)}</div>
+        <div className="log">{game.log.slice(-4).map((l, i) => <div key={i}>{tr(l)}</div>)}</div>
       </section>
 
       {dragView && (
@@ -532,23 +547,26 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
 
       {showRules && <RulesDialog rules={game.rules} onClose={() => setShowRules(false)} />}
 
+      {showDiscards && <DiscardsSheet game={game} me={me} canTakeAt={canTakeAt} canDraw={canDraw} pickIdx={pickIdx} setPickIdx={setPickIdx} onClose={() => setShowDiscards(false)} onTake={(i) => { setShowDiscards(false); play({ type: 'takeDiscard', index: i }) }} />}
+
       {showLog && (
         <div className="overlay" onClick={() => setShowLog(false)}>
           <div className="dialog logdlg" onClick={(e) => e.stopPropagation()}>
-            <h2>Scores</h2>
+            <h2>{t('scores')}</h2>
             <table className="board" ref={(el) => { if (el) el.scrollLeft = el.scrollWidth }}>
-              <thead><tr><th />{history.map((_, r) => <th key={r} className="r">R{r + 1}</th>)}<th className="r">Total</th></tr></thead>
+              <thead><tr><th />{history.map((_, r) => <th key={r} className="r">R{r + 1}</th>)}<th className="r">{t('total')}</th></tr></thead>
               <tbody>
                 {game.players.map((p, i) => (
-                  <tr key={i}><td><strong>{p.name}</strong></td>{history.map((pts, r) => <td key={r} className="r">{pts[i]}</td>)}<td className="r"><b>{p.total}</b></td></tr>
+                  <tr key={i}><td><strong>{tr(p.name)}</strong></td>{history.map((pts, r) => <td key={r} className="r">{pts[i]}</td>)}<td className="r"><b>{p.total}</b></td></tr>
                 ))}
               </tbody>
             </table>
-            <h3>Moves this round</h3>
-            <div className="logfull">{[...game.log].reverse().map((l, i) => <div key={i}>{l}</div>)}</div>
+            <h3>{t('movesThisRound')}</h3>
+            <div className="logfull">{[...game.log].reverse().map((l, i) => <div key={i}>{tr(l)}</div>)}</div>
+            <LangPicker />
             <div className="dialog-actions">
-              <button onClick={() => { const v = !sound; setSound(v); setSoundOn(v); if (v) sfx('turn') }}>{sound ? '🔊 Sound on' : '🔇 Sound off'}</button>
-              <button className="primary" onClick={() => setShowLog(false)}>Close</button>
+              <button onClick={() => { const v = !sound; setSound(v); setSoundOn(v); if (v) sfx('turn') }}>{sound ? t('soundOn') : t('soundOff')}</button>
+              <button className="primary" onClick={() => setShowLog(false)}>{t('close')}</button>
             </div>
           </div>
         </div>
@@ -557,11 +575,11 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
       {confirmNew && (
         <div className="overlay" onClick={() => setConfirmNew(false)}>
           <div className="dialog" onClick={(e) => e.stopPropagation()}>
-            <h2>{online ? 'End this game for everyone?' : 'Leave this game?'}</h2>
-            <div className="muted">{online ? 'Everyone goes back to the lobby.' : 'Your game in progress will be lost.'}</div>
+            <h2>{online ? t('endTitle') : t('leaveTitle')}</h2>
+            <div className="muted">{online ? t('endText') : t('leaveText')}</div>
             <div className="dialog-actions">
-              <button onClick={() => setConfirmNew(false)}>Keep playing</button>
-              <button className="primary" onClick={leaveGame}>{online ? 'Back to lobby' : 'New game'}</button>
+              <button onClick={() => setConfirmNew(false)}>{t('keepPlaying')}</button>
+              <button className="primary" onClick={leaveGame}>{online ? t('backToLobby') : t('newGame')}</button>
             </div>
           </div>
         </div>
@@ -579,18 +597,18 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
             <div className="dialog">
               {over && ranking[0].i === HUMAN && <Confetti />}
               <h2>
-                {over ? `${ranking[0].p.name} ${ranking[0].i === HUMAN ? 'win' : 'wins'} the game!`
-                  : game.result.closer === null ? 'Round over' : `${game.players[game.result.closer].name} closed the round`}
+                {over ? (ranking[0].i === HUMAN ? t('winYou') : t('winOther', { name: ranking[0].p.name }))
+                  : game.result.closer === null ? t('roundOver') : t('closed', { name: game.players[game.result.closer].name })}
               </h2>
-              {!over && target > 0 && <div className="muted">First to {target} points. {leaders > 1 && top >= target ? 'Tied at the top, so one more round.' : ''}</div>}
+              {!over && target > 0 && <div className="muted">{t('firstTo', { n: target })} {leaders > 1 && top >= target ? t('tied') : ''}</div>}
               <table className="board" ref={(el) => { if (el) el.scrollLeft = el.scrollWidth }}>
                 <thead>
-                  <tr><th />{rows.map((_, r) => <th key={r} className="r">R{r + 1}</th>)}<th className="r">Total</th></tr>
+                  <tr><th />{rows.map((_, r) => <th key={r} className="r">R{r + 1}</th>)}<th className="r">{t('total')}</th></tr>
                 </thead>
                 <tbody>
                   {game.players.map((p, i) => (
                     <tr key={i}>
-                      <td><strong>{p.name}</strong></td>
+                      <td><strong>{tr(p.name)}</strong></td>
                       {rows.map((pts, r) => <td key={r} className={'r' + (r === rows.length - 1 ? ' now' : '')}>{pts[i]}</td>)}
                       <td className="r"><b>{p.total}</b></td>
                     </tr>
@@ -598,13 +616,13 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
                 </tbody>
               </table>
               <div className="muted lines">
-                {game.players.map((p, i) => <div key={i}><b>{p.name}:</b> {game.result!.lines[i].join(' · ') || 'No points'}</div>)}
+                {game.players.map((p, i) => <div key={i}><b>{tr(p.name)}:</b> {game.result!.lines[i].map(tr).join(' · ') || t('noPoints')}</div>)}
               </div>
               <div className="dialog-actions">{over
-                ? (!online || online.isHost) && <button className="primary" onClick={leaveGame}>{online ? 'Back to lobby' : 'New game'}</button>
+                ? (!online || online.isHost) && <button className="primary" onClick={leaveGame}>{online ? t('backToLobby') : t('newGame')}</button>
                 : online
-                  ? online.isHost ? <button className="primary" onClick={() => { setSelected([]); online.nextRound() }}>Next round</button> : <div className="muted">Waiting for the host to start the next round…</div>
-                  : <button className="primary" onClick={() => { setSelected([]); setUndoStack([]); setGame(deal(game)) }}>Next round</button>}</div>
+                  ? online.isHost ? <button className="primary" onClick={() => { setSelected([]); online.nextRound() }}>{t('nextRound')}</button> : <div className="muted">{t('waitNext')}</div>
+                  : <button className="primary" onClick={() => { setSelected([]); setUndoStack([]); setGame(deal(game)) }}>{t('nextRound')}</button>}</div>
             </div>
           </div>
         )

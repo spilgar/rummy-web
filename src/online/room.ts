@@ -3,6 +3,7 @@
 
 import { DEFAULT_RULES, type GameState, type Move, type RuleConfig, applyMove, deal, newGame } from '../engine/game'
 import { type BotLevel, planTurn } from '../engine/bot'
+import { msg as code } from '../i18n/msg'
 import { maskFor } from '../engine/view'
 import type { ClientMsg, ServerMsg } from './protocol'
 
@@ -44,8 +45,8 @@ export class Room {
     const d = this.data
     const existing = this.seatOf(token)
     if (existing >= 0) return { seat: existing, token: token! }
-    if (d.started) return { error: 'The game has already started.' }
-    if (d.seats.length >= MAX_SEATS) return { error: 'The room is full.' }
+    if (d.started) return { error: code('on.started') }
+    if (d.seats.length >= MAX_SEATS) return { error: code('on.full') }
     const t = randomToken()
     d.seats.push({ name: clean(name), isBot: false, token: t })
     return { seat: d.seats.length - 1, token: t }
@@ -57,29 +58,29 @@ export class Room {
     const isHost = seat === d.host
     switch (msg.type) {
       case 'addBot': {
-        if (!isHost || d.started) return 'Only the host can do that in the lobby.'
-        if (d.seats.length >= MAX_SEATS) return 'The room is full.'
+        if (!isHost || d.started) return code('on.hostOnly')
+        if (d.seats.length >= MAX_SEATS) return code('on.full')
         const n = d.seats.filter((s) => s.isBot).length + 1
         d.seats.push({ name: `Bot ${n}`, isBot: true, token: '' })
         return null
       }
       case 'removeSeat': {
-        if (!isHost || d.started) return 'Only the host can do that in the lobby.'
-        if (msg.seat === d.host || !d.seats[msg.seat]) return 'Cannot remove that seat.'
+        if (!isHost || d.started) return code('on.hostOnly')
+        if (msg.seat === d.host || !d.seats[msg.seat]) return code('on.cannotRemove')
         d.seats.splice(msg.seat, 1)
         if (d.host > msg.seat) d.host--
         return null
       }
       case 'settings': {
-        if (!isHost || d.started) return 'Only the host can do that in the lobby.'
+        if (!isHost || d.started) return code('on.hostOnly')
         d.target = [0, 100, 200, 300].includes(msg.target) ? msg.target : d.target
         d.level = msg.level === 'easy' ? 'easy' : 'normal'
         if (msg.rules) d.rules = { ...d.rules, ...msg.rules }
         return null
       }
       case 'start': {
-        if (!isHost || d.started) return 'Only the host can start.'
-        if (d.seats.length < 2) return 'You need at least two players. Add a bot?'
+        if (!isHost || d.started) return code('on.hostStart')
+        if (d.seats.length < 2) return code('on.needTwo')
         d.game = newGame(d.seats.map((s) => ({ name: s.name, isBot: s.isBot })), d.seed, d.rules)
         d.started = true
         d.history = []
@@ -87,25 +88,25 @@ export class Room {
         return null
       }
       case 'move': {
-        if (!d.game || d.game.phase === 'roundOver') return 'No round in progress.'
+        if (!d.game || d.game.phase === 'roundOver') return code('on.noRound')
         const r = applyMove(d.game, seat, msg.move)
         if (!r.ok) return r.error
         this.setGame(r.state)
         return null
       }
       case 'nextRound': {
-        if (!isHost || !d.game || d.game.phase !== 'roundOver') return 'Not available now.'
-        if (this.gameOver()) return 'The game is over.'
+        if (!isHost || !d.game || d.game.phase !== 'roundOver') return code('on.notNow')
+        if (this.gameOver()) return code('on.gameOver')
         this.setGame(deal(d.game))
         return null
       }
       case 'newGame': {
-        if (!isHost) return 'Only the host can do that.'
+        if (!isHost) return code('on.hostThat')
         d.started = false; d.game = null; d.history = []; d.botQueue = []
         return null
       }
       default:
-        return 'Unknown message.'
+        return code('on.unknown')
     }
   }
 

@@ -1,3 +1,4 @@
+import { msg as code } from '../i18n/msg'
 import { describe, expect, it } from 'vitest'
 import { Room, newRoom } from './room'
 import { maskFor } from '../engine/view'
@@ -20,11 +21,11 @@ describe('room', () => {
   it('only the host can start, and needs two players', () => {
     const room = new Room(newRoom('X', 1))
     room.join('Ana')
-    expect(room.handle(0, { type: 'start' })).toMatch(/two players/)
+    expect(room.handle(0, { type: 'start' })).toBe(code('on.needTwo'))
     room.join('Bob')
     expect(room.handle(1, { type: 'start' })).toMatch(/host/)
     expect(room.handle(0, { type: 'start' })).toBeNull()
-    expect(room.join('Late')).toEqual({ error: 'The game has already started.' })
+    expect(room.join('Late')).toEqual({ error: code('on.started') })
   })
 
   it('never leaks other hands, the stock or the seed', () => {
@@ -47,7 +48,7 @@ describe('room', () => {
     room.handle(0, { type: 'start' })
     const g = room.data.game!
     const other = (g.current + 1) % 2
-    expect(room.handle(other, { type: 'move', move: { type: 'draw' } })).toBe('Not your turn.')
+    expect(room.handle(other, { type: 'move', move: { type: 'draw' } })).toBe(code('err.notTurn'))
     const tile = g.players[g.current].hand[0].id
     expect(room.handle(g.current, { type: 'move', move: { type: 'discard', tile } })).toBeNull()
     expect(room.data.game!.current).toBe(other)

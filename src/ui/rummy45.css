@@ -364,3 +364,31 @@ header .help-btn + button { margin-left: 8px; }
 
 .rack .tile.selected { box-shadow: inset 0 0 0 2px #ffd34e, inset 0 2px 0 #fff, 0 3px 0 #b3a47a, 0 0 0 2px #ffd34e, 0 9px 10px rgba(0, 0, 0, 0.4); }
 .rack .tile.joker.selected { box-shadow: inset 0 0 0 2px #ffd34e, inset 0 2px 0 #fff, 0 3px 0 #8b5bb3, 0 0 0 2px #ffd34e, 0 9px 10px rgba(0, 0, 0, 0.4); }
+
+/* Language picker: sits with the other setup rows, and in the scores dialog */
+.lang-picker { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-width: 0; }
+.logdlg .lang-picker { margin-top: 10px; }
+
+/* Discards sheet: the whole pile with big tiles, plus what a picked tile would give you */
+.pile-all { font-size: 12px; padding: 1px 8px; margin-left: 4px; border-radius: 10px; }
+.meld.no-fit { opacity: .55; }
+.meld.can-add { box-shadow: inset 0 0 0 2px #49c985, 0 0 8px rgba(73, 201, 133, .55); }
+.discards-sheet { width: min(560px, calc(100vw - 24px)); max-height: calc(100dvh - 24px); grid-template-rows: auto minmax(0, 1fr) auto auto; }
+.discards-grid { display: flex; flex-wrap: wrap; gap: 5px; overflow-y: auto; overscroll-behavior: contain; padding: 8px 4px 12px; background: #1f5f45; border-radius: 8px; }
+.discards-grid .tile { width: 42px; height: 57px; font-size: 26px; }
+.discards-grid .tile.dim { opacity: .45; }
+.discards-grid .tile.first { box-shadow: inset 0 0 0 2px #c0392b, 0 2px 0 #b3a47a; }
+.discards-grid .tile.above:not(.selected) { box-shadow: inset 0 0 0 2px #ffd34e, 0 2px 0 #b3a47a; }
+.discards-info { font-size: 14px; display: grid; gap: 6px; min-height: 20px; max-height: 32dvh; overflow-y: auto; overscroll-behavior: contain; }
+.hint-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.hint-meld { display: inline-flex; gap: 2px; padding: 3px; background: #d9d2bb; border-radius: 6px; }
+.hint-meld .tile.above { box-shadow: inset 0 0 0 2px #ffd34e, 0 2px 0 #b3a47a; }
+.muted-dark { opacity: .7; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .discards-sheet { padding: 10px 14px; gap: 6px; }
+  .discards-sheet h2 { font-size: 16px; }
+  .discards-grid .tile { width: 34px; height: 46px; font-size: 21px; }
+  .discards-info { font-size: 12px; max-height: 58px; }
+  .discards-grid { min-height: 64px; }
+  .hint-meld .tile { width: 24px; height: 32px; font-size: 15px; }
+}
