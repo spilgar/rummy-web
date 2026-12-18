@@ -363,3 +363,7 @@ header .help-btn + button { margin-left: 8px; }
 
 .rack .tile.selected { box-shadow: inset 0 0 0 2px #ffd34e, inset 0 2px 0 #fff, 0 3px 0 #b3a47a, 0 0 0 2px #ffd34e, 0 9px 10px rgba(0, 0, 0, 0.4); }
 .rack .tile.joker.selected { box-shadow: inset 0 0 0 2px #ffd34e, inset 0 2px 0 #fff, 0 3px 0 #8b5bb3, 0 0 0 2px #ffd34e, 0 9px 10px rgba(0, 0, 0, 0.4); }
+
+/* Language picker: sits with the other setup rows, and in the scores dialog */
+.lang-picker { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-width: 0; }
+.logdlg .lang-picker { margin-top: 10px; }
