@@ -10,8 +10,12 @@ export interface RuleConfig {
   openingPoints: number
   /** The first meld must include at least one run. */
   openingNeedsRun: boolean
-  /** 'opened': only players who have opened may take the last discard. 'always': anyone may. */
-  takeDiscard: 'opened' | 'always'
+  /**
+   * 'meld': anyone may take the last discard, but must use it in a meld (or add it to one) this turn.
+   * 'opened': only players who have opened may take it, with no strings attached.
+   * 'always': anyone may take it, with no strings attached.
+   */
+  takeDiscard: 'meld' | 'opened' | 'always'
   /** Bonus for going out. */
   closeBonus: number
   /** Bonus for melding the twin of the face-up trump tile (atu). */
@@ -27,7 +31,7 @@ export interface RuleConfig {
 export const DEFAULT_RULES: RuleConfig = {
   openingPoints: 45,
   openingNeedsRun: true,
-  takeDiscard: 'opened',
+  takeDiscard: 'meld',
   closeBonus: 50,
   trumpBonus: 50,
   doubleOnAceOrJokerTrump: true,
@@ -261,6 +265,8 @@ export function applyMove(state: GameState, player: number, move: Move): MoveRes
       if (s.phase !== 'play') return fail('Draw a tile first.')
       const tile = me.hand.find((t) => t.id === move.tile)
       if (!tile) return fail('That tile is not in your hand.')
+      if (s.rules.takeDiscard === 'meld' && s.turn.tookDiscard !== null && me.hand.some((t) => t.id === s.turn.tookDiscard))
+        return fail('You took the discard, so you must use it in a meld before you discard.')
       if (s.turn.tookDiscard === tile.id && me.hand.length > 1) return fail("You can't throw back the tile you just took.")
       if (me.hand.length === 1 && s.turn.openedThisTurn) return fail("You can't close on the turn you open.")
       me.hand = me.hand.filter((t) => t.id !== tile.id)

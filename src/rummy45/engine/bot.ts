@@ -5,6 +5,8 @@ import { type Color, COLORS, type Tile, faceValue, isJoker } from './tiles'
 import { type MeldKind, arrange, matchesSlot, openingSlotValue, pinned } from './melds'
 import { type GameState, type Move, applyMove } from './game'
 
+export type BotLevel = 'easy' | 'normal'
+
 interface Candidate {
   kind: MeldKind
   /** Real tiles needed, as "color:num" keys (num 1 for aces, high or low). */
@@ -108,24 +110,80 @@ export function bestMelds(hand: Tile[], maxTiles: number, needRun: boolean): { m
   return { melds, value: best.value }
 }
 
-/** How connected a tile is to the rest of the hand: higher means more worth keeping. */
-function keepScore(t: Tile, hand: Tile[]): number {
+/** Copies (0-2) of a tile we can see and that nobody can still draw: discards, melds, our own hand. */
+function seenCount(t: Tile, s: GameState, hand: Tile[]): number {
+  let n = 0
+  const same = (o: Tile) => !isJoker(o) && o.color === t.color && o.num === t.num
+  for (const o of s.discard) if (same(o)) n++
+  for (const m of s.melds) for (const sl of m.slots) if (same(sl.tile)) n++
+  for (const o of hand) if (same(o)) n++
+  return n
+}
+
+/**
+ * How connected a tile is to the rest of the hand: higher means more worth keeping.
+ * Normal bots also discount partners that are already dead (both copies seen elsewhere)
+ * and value the trump twin, which is worth a bonus once melded.
+ */
+function keepScore(t: Tile, hand: Tile[], s: GameState, level: BotLevel): number {
   if (isJoker(t)) return 1000
   let score = 0
   for (const o of hand) {
     if (o.id === t.id || isJoker(o)) continue
+    let w = 0
     if (o.color === t.color) {
       const d = Math.abs(o.num! - t.num!)
-      if (d === 1) score += 3
-      else if (d === 2) score += 2
-      else if (d === 0) score -= 1 // a duplicate is only useful as a spare
-    } else if (o.num === t.num) score += 3
+      if (d === 1) w = 3
+      else if (d === 2) w = 2
+      else if (d === 0) w = -1 // a duplicate is only useful as a spare
+    } else if (o.num === t.num) w = 3
+    if (w > 0 && level === 'normal') {
+      // Neighbours that are still out there are what makes a pair promising.
+      const need = o.color === t.color ? Math.min(o.num!, t.num!) : t.num!
+      const dead = seenCount({ ...t, num: need } as Tile, s, hand) >= 2
+      if (dead && o.color === t.color && Math.abs(o.num! - t.num!) === 2) w -= 1
+    }
+    score += w
   }
+  if (level === 'normal' && !isJoker(s.trump) && t.color === s.trump.color && t.num === s.trump.num) score += 4
   return score * 100 - faceValue(t) // ties: drop the most expensive tile
 }
 
+/** Would giving this tile away help someone? True if it fits a meld on the table and its owner could add it. */
+function feedsOpponent(t: Tile, s: GameState, p: number): boolean {
+  if (isJoker(t)) return true
+  if (!s.players.some((o, i) => i !== p && o.opened)) return false
+  return s.melds.some((m) => !!arrange([...pinned(m.slots), { tile: t }], m.kind))
+}
+
 /** Plan a whole turn for player p. Every move is checked against the engine before it is kept. */
-export function planTurn(state: GameState, p: number): Move[] {
+export function planTurn(state: GameState, p: number, level: BotLevel = 'normal'): Move[] {
+  const first = state.phase === 'draw' ? shouldTake(state, p, level) : false
+  if (first) {
+    const taking = playOut(state, p, level, true)
+    if (taking.done) return taking.moves
+  }
+  return playOut(state, p, level, false).moves
+}
+
+function canTake(s: GameState, p: number): boolean {
+  const me = s.players[p]
+  return !!s.discard.length && (s.rules.takeDiscard !== 'opened' || me.opened)
+}
+
+/** Is the top discard worth trying? Cheap check; playOut then proves the whole turn works. */
+function shouldTake(s: GameState, p: number, level: BotLevel): boolean {
+  if (level === 'easy' || !canTake(s, p)) return false
+  const me = s.players[p]
+  const top = s.discard.at(-1)!
+  if (isJoker(top)) return true
+  const before = bestMelds(me.hand, me.hand.length, false)
+  const after = bestMelds([...me.hand, top], me.hand.length, false)
+  if (after.melds.flat().includes(top.id) && after.value > before.value) return true
+  return me.opened && s.melds.some((m) => !!arrange([...pinned(m.slots), { tile: top }], m.kind))
+}
+
+function playOut(state: GameState, p: number, level: BotLevel, takeDiscard: boolean): { moves: Move[]; done: boolean } {
   const moves: Move[] = []
   let s = state
   const tryMove = (m: Move) => {
@@ -134,41 +192,35 @@ export function planTurn(state: GameState, p: number): Move[] {
     return r.ok
   }
   const me = () => s.players[p]
+  const easy = level === 'easy'
 
-  // 1. Draw: take the discard only if it lets us meld more tiles right now.
+  // 1. Draw.
   if (s.phase === 'draw') {
-    const top = s.discard.at(-1)
-    let took = false
-    if (top && (me().opened || s.rules.takeDiscard === 'always')) {
-      const before = bestMelds(me().hand, me().hand.length, false)
-      const after = bestMelds([...me().hand, top], me().hand.length, false)
-      const fitsTable = !isJoker(top) && s.melds.some((m) => arrange([...pinned(m.slots), { tile: top }], m.kind))
-      const useful = isJoker(top) || after.melds.flat().includes(top.id) && after.value > before.value || (me().opened && fitsTable)
-      if (useful) took = tryMove({ type: 'takeDiscard' })
-    }
-    if (!took && !tryMove({ type: 'draw' })) return moves
+    if (takeDiscard) { if (!tryMove({ type: 'takeDiscard' })) return { moves, done: false } }
+    else if (!tryMove({ type: 'draw' })) return { moves, done: false }
   }
 
-  // 2. Open if we can.
+  // 2. Open if we can. Easy bots only open with a comfortable margin.
   if (!me().opened) {
     const { melds, value } = bestMelds(me().hand, me().hand.length - 2, s.rules.openingNeedsRun)
-    if (value >= s.rules.openingPoints && melds.length) tryMove({ type: 'open', melds })
+    if (value >= s.rules.openingPoints + (easy ? 5 : 0) && melds.length) tryMove({ type: 'open', melds })
   }
 
   if (me().opened) {
     // 3. Swap jokers out of the table when we hold the real tile.
-    for (const m of s.melds)
-      for (const sl of m.slots) {
-        if (!isJoker(sl.tile)) continue
-        const real = me().hand.find((t) => matchesSlot(t, sl))
-        if (real) tryMove({ type: 'swapJoker', meldId: m.id, tile: real.id })
-      }
+    if (!easy)
+      for (const m of s.melds)
+        for (const sl of m.slots) {
+          if (!isJoker(sl.tile)) continue
+          const real = me().hand.find((t) => matchesSlot(t, sl))
+          if (real) tryMove({ type: 'swapJoker', meldId: m.id, tile: real.id })
+        }
     // 4. New melds from hand.
     if (!s.turn.openedThisTurn) {
       const { melds } = bestMelds(me().hand, me().hand.length - 1, false)
       for (const ids of melds) tryMove({ type: 'meld', tiles: ids })
     }
-    // 5. Add single tiles to melds on the table, jokers last.
+    // 5. Add single tiles to melds on the table, jokers last (and only to finish the game).
     let added = true
     while (added) {
       added = false
@@ -183,10 +235,18 @@ export function planTurn(state: GameState, p: number): Move[] {
     }
   }
 
-  // 6. Discard the least useful tile (never the one we just took if we can avoid it).
+  // 6. Discard. Easy bots pick among their three loneliest tiles at random (seeded by the deal),
+  //    normal bots take the loneliest and avoid feeding melds on the table.
   const hand = me().hand
-  const choices = hand.filter((t) => t.id !== s.turn.tookDiscard || hand.length === 1)
-  const worst = choices.slice().sort((a, b) => keepScore(a, hand) - keepScore(b, hand))
-  for (const t of worst) if (tryMove({ type: 'discard', tile: t.id })) break
-  return moves
+  const ranked = hand.filter((t) => t.id !== s.turn.tookDiscard || hand.length === 1)
+    .sort((a, b) => keepScore(a, hand, s, level) - keepScore(b, hand, s, level))
+  let order = ranked
+  if (easy) {
+    const k = (s.seed + s.log.length + p) % Math.min(3, ranked.length || 1)
+    order = [ranked[k], ...ranked.filter((_, i) => i !== k)].filter(Boolean)
+  } else {
+    order = [...ranked.filter((t) => !feedsOpponent(t, s, p)), ...ranked.filter((t) => feedsOpponent(t, s, p))]
+  }
+  for (const t of order) if (tryMove({ type: 'discard', tile: t.id })) return { moves, done: true }
+  return { moves, done: false }
 }

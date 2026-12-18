@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { type Tile, makeTiles, faceValue } from './tiles'
 import { arrangeTiles, openingValue } from './melds'
 import { DEFAULT_RULES, applyMove, newGame, type GameState } from './game'
-import { planTurn } from './bot'
+import { planTurn, type BotLevel } from './bot'
 
 const t = (color: Tile['color'], num: number | null, id = Math.floor(Math.random() * 1e9)): Tile => ({ id, color, num })
 const J = (id: number): Tile => ({ id, color: null, num: null })
@@ -137,5 +137,55 @@ describe('bots play whole rounds', () => {
     const rules = { ...DEFAULT_RULES, openingPoints: 50 }
     const g = newGame([{ name: 'A', isBot: false }, { name: 'B', isBot: true }], 5, rules)
     expect(g.rules.openingPoints).toBe(50)
+  })
+})
+
+describe('taking the discard into a meld', () => {
+  const setup = () => {
+    const g = newGame([{ name: 'A', isBot: false }, { name: 'B', isBot: true }], 5)
+    // A is first and holds 15. Let B move: A discards, then B (not opened) may take it.
+    const a = applyMove(g, 0, { type: 'discard', tile: g.players[0].hand[0].id })
+    if (!a.ok) throw new Error(a.error)
+    return a.state
+  }
+  it('lets an unopened player take it but not keep it without melding', () => {
+    const s = setup()
+    const t = applyMove(s, 1, { type: 'takeDiscard' })
+    expect(t.ok).toBe(true)
+    if (!t.ok) return
+    const other = t.state.players[1].hand.find((h) => h.id !== t.state.turn.tookDiscard)!
+    const d = applyMove(t.state, 1, { type: 'discard', tile: other.id })
+    expect(d.ok).toBe(false)
+  })
+  it("'opened' mode still blocks players who have not opened", () => {
+    const s = setup()
+    s.rules = { ...s.rules, takeDiscard: 'opened' }
+    expect(applyMove(s, 1, { type: 'takeDiscard' }).ok).toBe(false)
+  })
+})
+
+describe('bot levels', () => {
+  const play = (levels: BotLevel[], seed: number) => {
+    let g = newGame(levels.map((_, i) => ({ name: 'B' + i, isBot: true })), seed)
+    let turns = 0
+    while (g.phase !== 'roundOver') {
+      const moves = planTurn(g, g.current, levels[g.current])
+      for (const m of moves) {
+        const r = applyMove(g, g.current, m)
+        if (!r.ok) throw new Error(`seed ${seed}: ${r.error}`)
+        g = r.state
+      }
+      if (++turns > 400) throw new Error('never ended')
+    }
+    return g
+  }
+  it('easy and normal bots finish rounds and normal scores higher on average', () => {
+    let easy = 0, normal = 0
+    for (let seed = 1; seed <= 60; seed++) {
+      const g = play(seed % 2 ? ['easy', 'normal'] : ['normal', 'easy'], seed * 31)
+      g.players.forEach((p, i) => { if ((seed % 2 ? ['easy', 'normal'] : ['normal', 'easy'])[i] === 'easy') easy += p.total; else normal += p.total })
+    }
+    console.log('easy', easy, 'normal', normal)
+    expect(normal).toBeGreaterThan(easy)
   })
 })

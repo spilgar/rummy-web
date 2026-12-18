@@ -3,6 +3,7 @@ import type { Tile } from '../engine/tiles'
 import { faceValue, tileLabel } from '../engine/tiles'
 import { type Rack as RackSlots, moveTile } from './rackLogic'
 import { TileView } from './TileView'
+import { TOUCH_LIFT, buzz, dropTargetAt, lockPage, overRack, threshold } from './drag'
 
 interface Props {
   rack: RackSlots
@@ -10,24 +11,28 @@ interface Props {
   selected: number[]
   /** Tiles that are part of a valid run or set on the rack; they get a green edge. */
   validIds: Set<number>
+  /** A tile to point out (the discard you must still use). */
+  highlightId?: number | null
   /** Clicking a tile selects it (only while you can act). Dragging always works. */
   canSelect: boolean
   /** Slots per row. */
   cols: number
   onChange: (next: RackSlots) => void
   onToggle: (id: number) => void
+  /** Called while a tile is dragged (x, y = where the tile floats) and with null when it ends. */
+  onDrag?: (d: { ids: number[]; x: number; y: number; w: number; h: number; touch: boolean; target: string | null } | null) => void
+  /** A tile (or the selected tiles) was dropped on a zone outside the rack: "discard", "meld:3", "table". */
+  onDropOut?: (target: string, ids: number[]) => void
 }
 
 interface DragState { id: number; x: number; y: number; over: number | null }
 
-const DRAG_THRESHOLD = 5
-
 /** A two-row board of slots. Drag tiles anywhere; tiles in a valid run or set show a green edge. */
-export function RackBoard({ rack, tiles, selected, validIds, canSelect, cols, onChange, onToggle }: Props) {
+export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSelect, cols, onChange, onToggle, onDrag, onDropOut }: Props) {
   const [drag, setDrag] = useState<DragState | null>(null)
   const boardRef = useRef<HTMLDivElement>(null)
-  const latest = useRef({ rack, cols, onChange, onToggle, canSelect })
-  latest.current = { rack, cols, onChange, onToggle, canSelect }
+  const latest = useRef({ rack, cols, onChange, onToggle, canSelect, selected, onDrag, onDropOut })
+  latest.current = { rack, cols, onChange, onToggle, canSelect, selected, onDrag, onDropOut }
 
   // Slide tiles to their new place after a move (FLIP). Positions are measured inside the
   // scrolling board, so scrolling never looks like movement.
@@ -93,39 +98,57 @@ export function RackBoard({ rack, tiles, selected, validIds, canSelect, cols, on
   /** Start dragging the tile in slot `from`. A press without movement selects it instead. */
   const begin = (e: ReactPointerEvent, id: number, from: number) => {
     if (e.button !== 0) return
-    e.preventDefault() // no text selection while dragging
+    e.preventDefault() // no text selection or callout while dragging
+    const touch = e.pointerType !== 'mouse'
+    const box = (e.currentTarget as HTMLElement).getBoundingClientRect() // the ghost matches the tile's size
+    const lift = touch ? TOUCH_LIFT : 0
+    const th = threshold(e)
     const sx = e.clientX
     const sy = e.clientY
-    let px = sx
-    let py = sy
+    // Dragging one of several selected tiles takes them all to the table.
+    const sel = latest.current.selected
+    const ids = sel.includes(id) && sel.length > 1 ? sel : [id]
+    let ex = sx
+    let ey = sy - lift // where the tile floats; this is the point that aims
     let moved = false
     let over: number | null = null
+    let target: string | null = null
 
     const move = (ev: PointerEvent) => {
-      px = ev.clientX
-      py = ev.clientY
-      if (!moved && Math.hypot(px - sx, py - sy) < DRAG_THRESHOLD) return
-      if (!moved) document.body.style.cursor = 'grabbing'
+      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < th) return
+      if (!moved) { document.body.style.cursor = 'grabbing'; lockPage(true); buzz(10) }
       moved = true
-      autoScroll(px)
-      over = nearestSlot(px, py)
-      setDrag({ id, x: px, y: py, over })
+      ex = ev.clientX
+      ey = ev.clientY - lift
+      autoScroll(ex)
+      const inRack = overRack(ex, ey, 6)
+      const nextOver = inRack ? nearestSlot(ex, ey) : null
+      const nextTarget = inRack ? null : dropTargetAt(ex, ey)
+      if (nextOver !== over || nextTarget !== target) buzz(4)
+      over = nextOver
+      target = nextTarget
+      setDrag({ id, x: ex, y: ey, over })
+      latest.current.onDrag?.({ ids, x: ex, y: ey, w: box.width, h: box.height, touch, target })
     }
     const finish = (cancelled: boolean) => {
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', cancel)
       document.body.style.cursor = ''
+      if (moved) lockPage(false)
+      latest.current.onDrag?.(null)
       if (!moved) {
         if (!cancelled && latest.current.canSelect) latest.current.onToggle(id)
         return
       }
-      if (!cancelled && over !== null) {
-        const next = moveTile(latest.current.rack, from, over, latest.current.cols)
-        if (next !== latest.current.rack) {
-          dropFrom.current.set(id, { x: px, y: py })
-          latest.current.onChange(next)
-        }
+      if (!cancelled) {
+        if (over !== null) {
+          const next = moveTile(latest.current.rack, from, over, latest.current.cols)
+          if (next !== latest.current.rack) {
+            dropFrom.current.set(id, { x: ex, y: ey })
+            latest.current.onChange(next)
+          }
+        } else if (target) latest.current.onDropOut?.(target, ids)
       }
       setDrag(null)
     }
@@ -140,7 +163,6 @@ export function RackBoard({ rack, tiles, selected, validIds, canSelect, cols, on
   let lastRow = 0
   rack.forEach((id, i) => { if (id !== null) lastRow = Math.max(lastRow, Math.floor(i / cols)) })
   const rows = Math.min(Math.ceil(rack.length / cols), Math.max(2, lastRow + 2))
-  const dragTile = drag ? tiles.get(drag.id) : undefined
 
   return (
     <div className="rack-wrap">
@@ -155,9 +177,10 @@ export function RackBoard({ rack, tiles, selected, validIds, canSelect, cols, on
                 <div key={slot} className={'slot' + (t ? ' filled' : '') + (drag?.over === slot ? ' over' : '')} data-slot={slot}>
                   {t && (
                     <div
-                      className={'rack-tile' + (drag?.id === t.id ? ' dragging' : '') + (validIds.has(t.id) ? ' valid' : '')}
+                      className={'rack-tile' + (drag?.id === t.id ? ' dragging' : '') + (validIds.has(t.id) ? ' valid' : '') + (highlightId === t.id ? ' owed' : '')}
                       ref={(el) => { if (el) nodes.current.set(t.id, el); else nodes.current.delete(t.id) }}
                       onPointerDown={(e) => begin(e, t.id, slot)}
+                      onContextMenu={(e) => e.preventDefault()}
                       data-testid={`rack-tile-${t.id}`}
                     >
                       <TileView tile={t} selected={selected.includes(t.id)} onClick={() => {}} title={`${tileLabel(t)} (${faceValue(t)})`} />
@@ -168,11 +191,6 @@ export function RackBoard({ rack, tiles, selected, validIds, canSelect, cols, on
             })}
           </div>
         ))}
-        {drag && dragTile && (
-          <div className="drag-ghost" style={{ left: drag.x, top: drag.y }}>
-            <TileView tile={dragTile} onClick={() => {}} />
-          </div>
-        )}
       </div>
     </div>
   )
