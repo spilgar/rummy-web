@@ -4,6 +4,8 @@ import react from '@vitejs/plugin-react'
 
 // Multi-page app: one page per flavour, sharing src/shared.
 export default defineConfig({
+  // GitHub Pages serves from /<repo>/; the deploy workflow sets BASE.
+  base: process.env.BASE ?? '/',
   plugins: [react()],
   build: {
     rolldownOptions: {
