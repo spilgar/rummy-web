@@ -6,6 +6,8 @@ import { newCode, serverUrl } from '../online/useRoom'
 import { useLang } from '../i18n'
 import './rummy45.css'
 
+import './theme'
+
 const roomFromHash = () => location.hash.match(/room=([A-Z0-9]{4,8})/i)?.[1].toUpperCase() ?? null
 
 function Root() {

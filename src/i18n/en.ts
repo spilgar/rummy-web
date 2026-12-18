@@ -2,6 +2,7 @@
 // player in parameter p is the local human ("You draw" instead of "Ana draws").
 const en = {
   'lang.label': 'Language',
+  'theme.label': 'Theme', 'theme.slate': 'Slate', 'theme.dusk': 'Dusk',
   'you': 'You',
 
   // Setup

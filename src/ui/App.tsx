@@ -13,6 +13,7 @@ import { Confetti } from './Confetti'
 import { sfx, soundOn, setSoundOn } from './sound'
 import { t, tr, YOU, useLang } from '../i18n'
 import { LangPicker } from './LangPicker'
+import { ThemePicker } from './ThemePicker'
 import { DiscardsSheet } from './DiscardsSheet'
 
 // Phones in landscape and desktop-sized windows have room for 14 slots per rack row.
@@ -250,6 +251,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
         <h1>Rummy 45 <button className="help-btn" onClick={() => setShowRules(true)} aria-label={t('rulesBtn')}>?</button></h1>
         <p className="intro">{t('intro')}</p>
         <LangPicker />
+        <ThemePicker />
         <label>{t('opponents')}
           <select value={botCount} onChange={(e) => setBotCount(+e.target.value)}>
             <option value={1}>{t('bots.1')}</option><option value={2}>{t('bots.2')}</option><option value={3}>{t('bots.3')}</option>
@@ -534,7 +536,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
           onDropOut={dropOut}
         />
         </div>
-        <div className="log">{game.log.slice(-4).map((l, i) => <div key={i}>{tr(l)}</div>)}</div>
+        <div key={fresh?.n ?? 0} className={'log' + (fresh && fresh.who !== HUMAN ? ' dup' : '')}>{game.log.slice(-4).map((l, i) => <div key={i}>{tr(l)}</div>)}</div>
       </section>
 
       {/* Always mounted (hidden when idle) so its compositor layer exists before the first touch. */}
