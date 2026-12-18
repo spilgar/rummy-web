@@ -121,8 +121,13 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
     // Dragging one of several selected tiles takes them all to the table.
     const sel = latest.current.selected
     const ids = sel.includes(id) && sel.length > 1 ? sel : [id]
-    let ex = sx
-    let ey = sy - lift // where the tile floats; this is the point that aims
+    // The tile keeps the spot where it was grabbed (no jump to the finger), then rises by `lift` over ~120 ms.
+    const ox = box.left + box.width / 2 - sx
+    const oy = box.top + box.height / 2 - sy
+    let t0 = 0
+    const curLift = () => lift * (1 - (1 - Math.min(1, (performance.now() - t0) / 120)) ** 3)
+    let ex = sx + ox
+    let ey = sy + oy // where the tile floats; this is the point that aims
     let moved = false
     let over: number | null = null
     let target: string | null = null
@@ -133,15 +138,18 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
     const move = (ev: PointerEvent) => {
       px = ev.clientX; py = ev.clientY
       if (!moved && Math.hypot(px - sx, py - sy) < th) return
-      if (!moved) { document.body.style.cursor = 'grabbing'; lockPage(true); buzz(10); measureSlots() }
+      if (!moved) { document.body.style.cursor = 'grabbing'; lockPage(true); buzz(10); measureSlots(); t0 = performance.now() }
       moved = true
-      ex = px
-      ey = py - lift
+      ex = px + ox
+      ey = py + oy - curLift()
       moveGhost(ex, ey) // the ghost follows the finger immediately, at pointer rate
       if (!raf) raf = requestAnimationFrame(work) // hit-testing and state: once per frame
     }
     const work = () => {
       raf = 0
+      ey = py + oy - curLift()
+      moveGhost(ex, ey)
+      if (performance.now() - t0 < 120) raf = requestAnimationFrame(work)
       autoScroll(ex)
       const inRack = overRack(ex, ey, 6)
       const nextOver = inRack ? nearestSlot(ex, ey) : null
