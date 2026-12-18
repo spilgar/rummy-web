@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { DEFAULT_RULES, type GameState, type Move, type RuleConfig, applyMove, deal, newGame } from '../engine/game'
 import { msg } from '../i18n/msg'
-import { arrangeTiles, openingValue } from '../engine/melds'
+import { arrange, arrangeTiles, openingValue, pinned } from '../engine/melds'
 import { type BotLevel, planTurn } from '../engine/bot'
 import { isJoker } from '../engine/tiles'
 import { TileView } from './TileView'
@@ -13,8 +13,11 @@ import { Confetti } from './Confetti'
 import { sfx, soundOn, setSoundOn } from './sound'
 import { t, tr, YOU, useLang } from '../i18n'
 import { LangPicker } from './LangPicker'
+import { DiscardsSheet } from './DiscardsSheet'
 
 // Phones in landscape and desktop-sized windows have room for 14 slots per rack row.
+/** How many of the newest discards stay on the table; the rest are one tap away in the Discards sheet. */
+const STRIP = 8
 const LANDSCAPE_Q = '(orientation: landscape) and (max-height: 520px), (min-width: 900px)'
 
 /** Wiring for an online game: the server's masked game view plus ways to act on it. */
@@ -119,6 +122,8 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   const [confirmNew, setConfirmNew] = useState(false)
   const [showRules, setShowRules] = useState(false)
   const [showLog, setShowLog] = useState(false)
+  const [showDiscards, setShowDiscards] = useState(false)
+  const [pickIdx, setPickIdx] = useState<number | null>(null) // discard picked in the Discards sheet
   const [sound, setSound] = useState(soundOn)
   const [speed, setSpeed] = useState<'slow' | 'normal' | 'fast'>(() => { try { const v = localStorage.getItem('rummy45:speed'); return v === 'slow' || v === 'fast' ? v : 'normal' } catch { return 'normal' } })
   const pace = { slow: 1.7, normal: 1, fast: 0.35 }[speed]
@@ -293,6 +298,9 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   }
   const canTakeDiscard = game.discard.length > 0 && canTakeAt(game.discard.length - 1)
   const owedDiscard = canAct && game.rules.takeDiscard === 'meld' && game.turn.tookDiscard !== null && me.hand.some((t) => t.id === game.turn.tookDiscard)
+  /** Table melds the given tiles could be added to right now (for the hint on the table). */
+  const fitting = (ids: number[]) => new Set(ids.length && canAct && me.opened ? game.melds.filter((m) => applyMove(game, HUMAN, { type: 'add', meldId: m.id, tiles: ids }).ok).map((m) => m.id) : [])
+  const fitIds = fitting(selected)
   const isFresh = (id: number) => !!fresh && fresh.ids.includes(id)
   // Groups on the rack: neighbouring tiles in a row. Valid ones can be melded straight from the rack.
   const info = groups.map((g) => {
@@ -442,10 +450,12 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
             {t('stock')}<br /><b>{game.stock.length}</b>
           </button>
           <div className={'pile discard-zone' + dropState('discard')} data-drop="discard">
-            <div className="muted">{t('discard')}</div>
+            <div className="muted">{t('discard')} {game.discard.length > 0 && <button className="pile-all" onClick={() => { setPickIdx(null); setShowDiscards(true) }}>{t('discardsAll', { n: game.discard.length })}</button>}</div>
             {game.discard.length ? (
               <div className="fan">
-                {game.discard.map((t, i) => {
+                {game.discard.map((tile, i) => {
+                  if (i < game.discard.length - STRIP) return null
+                  const t = tile
                   const can = canTakeAt(i)
                   return (
                     <TileView
@@ -468,9 +478,9 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
           {game.melds.map((m) => {
             const hasJoker = m.slots.some((s) => isJoker(s.tile))
             const canSwap = canAct && me.opened && selected.length === 1 && hasJoker && applyMove(game, HUMAN, { type: 'swapJoker', meldId: m.id, tile: selected[0] }).ok
-            const canAdd = canAct && me.opened && selected.length > 0
+            const canAdd = fitIds.has(m.id)
             return (
-              <div key={m.id} className={'meld' + (canAdd ? ' can-add' : '') + dropState(`meld:${m.id}`)} data-drop={`meld:${m.id}`} onClick={canAdd ? () => add(m.id) : undefined}>
+              <div key={m.id} className={'meld' + (canAdd ? ' can-add' : selected.length && canAct && me.opened ? ' no-fit' : '') + dropState(`meld:${m.id}`)} data-drop={`meld:${m.id}`} onClick={canAdd ? () => add(m.id) : undefined}>
                 <div className="meld-owner">{tr(game.players[m.owner].name)}</div>
                 <div className="meld-tiles">
                   {m.slots.map((s) => (
@@ -531,6 +541,8 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
       )}
 
       {showRules && <RulesDialog rules={game.rules} onClose={() => setShowRules(false)} />}
+
+      {showDiscards && <DiscardsSheet game={game} me={me} canTakeAt={canTakeAt} canDraw={canDraw} pickIdx={pickIdx} setPickIdx={setPickIdx} onClose={() => setShowDiscards(false)} onTake={(i) => { setShowDiscards(false); play({ type: 'takeDiscard', index: i }) }} />}
 
       {showLog && (
         <div className="overlay" onClick={() => setShowLog(false)}>

@@ -175,3 +175,13 @@ describe('autoSort', () => {
     }
   })
 })
+
+import { mates } from './DiscardsSheet'
+describe('discard hints', () => {
+  it('finds rack pairs that make a meld with a discard', () => {
+    const T = (color: 'red' | 'blue' | 'black' | 'yellow', num: number, id: number) => ({ id, color, num }) as never
+    const hand = [T('red', 5, 1), T('red', 6, 2), T('blue', 9, 3), T('blue', 7, 4), T('black', 7, 5)]
+    expect(mates(T('red', 7, 10), hand).length).toBe(2) // red 5-6-7 and 7s
+    expect(mates(T('yellow', 1, 11), hand)).toEqual([])
+  })
+})
