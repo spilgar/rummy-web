@@ -3,7 +3,7 @@ import type { Tile } from '../engine/tiles'
 import { faceValue, tileLabel } from '../engine/tiles'
 import { type Rack as RackSlots, moveTile } from './rackLogic'
 import { TileView } from './TileView'
-import { TOUCH_LIFT, buzz, dropTargetAt, lockPage, overRack, threshold } from './drag'
+import { TOUCH_LIFT, buzz, dropTargetAt, lockPage, moveGhost, overRack, threshold } from './drag'
 
 interface Props {
   rack: RackSlots
@@ -25,7 +25,7 @@ interface Props {
   onDropOut?: (target: string, ids: number[]) => void
 }
 
-interface DragState { id: number; x: number; y: number; over: number | null }
+interface DragState { id: number; over: number | null }
 
 /** A two-row board of slots. Drag tiles anywhere; tiles in a valid run or set show a green edge. */
 export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSelect, cols, onChange, onToggle, onDrag, onDropOut }: Props) {
@@ -72,19 +72,31 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
   })
 
   /** The slot nearest the pointer, or null when the pointer is well away from the board. */
+  // Slot centres are measured once per drag (not on every move) and shifted by the board's scroll.
+  const slotCache = useRef<{ cx: number; cy: number; slot: number }[]>([])
+  const cacheScroll = useRef({ left: 0, top: 0, w: 48 })
+  const measureSlots = () => {
+    const board = boardRef.current
+    if (!board) return
+    cacheScroll.current = { left: board.scrollLeft, top: board.scrollTop, w: 48 }
+    slotCache.current = Array.from(board.querySelectorAll<HTMLElement>('[data-slot]'), (el) => {
+      const r = el.getBoundingClientRect()
+      cacheScroll.current.w = r.width
+      return { cx: r.left + r.width / 2, cy: r.top + r.height / 2, slot: Number(el.dataset.slot) }
+    })
+  }
   const nearestSlot = (x: number, y: number): number | null => {
     const board = boardRef.current
     if (!board) return null
+    const dx = cacheScroll.current.left - board.scrollLeft
+    const dy = cacheScroll.current.top - board.scrollTop
     let best: number | null = null
     let bestD = Infinity
-    let slotW = 48
-    board.querySelectorAll<HTMLElement>('[data-slot]').forEach((el) => {
-      const r = el.getBoundingClientRect()
-      slotW = r.width
-      const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2))
-      if (d < bestD) { bestD = d; best = Number(el.dataset.slot) }
-    })
-    return bestD <= slotW * 1.6 ? best : null
+    for (const c of slotCache.current) {
+      const d = Math.hypot(x - (c.cx + dx), y - (c.cy + dy))
+      if (d < bestD) { bestD = d; best = c.slot }
+    }
+    return bestD <= cacheScroll.current.w * 1.6 ? best : null
   }
 
   const autoScroll = (x: number) => {
@@ -114,12 +126,21 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
     let over: number | null = null
     let target: string | null = null
 
+    let raf = 0
+    let px = sx
+    let py = sy
     const move = (ev: PointerEvent) => {
-      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < th) return
-      if (!moved) { document.body.style.cursor = 'grabbing'; lockPage(true); buzz(10) }
+      px = ev.clientX; py = ev.clientY
+      if (!moved && Math.hypot(px - sx, py - sy) < th) return
+      if (!moved) { document.body.style.cursor = 'grabbing'; lockPage(true); buzz(10); measureSlots() }
       moved = true
-      ex = ev.clientX
-      ey = ev.clientY - lift
+      ex = px
+      ey = py - lift
+      moveGhost(ex, ey) // the ghost follows the finger immediately, at pointer rate
+      if (!raf) raf = requestAnimationFrame(work) // hit-testing and state: once per frame
+    }
+    const work = () => {
+      raf = 0
       autoScroll(ex)
       const inRack = overRack(ex, ey, 6)
       const nextOver = inRack ? nearestSlot(ex, ey) : null
@@ -127,10 +148,11 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
       if (nextOver !== over || nextTarget !== target) buzz(4)
       over = nextOver
       target = nextTarget
-      setDrag({ id, x: ex, y: ey, over })
+      setDrag((d) => (d && d.id === id && d.over === over ? d : { id, over }))
       latest.current.onDrag?.({ ids, x: ex, y: ey, w: box.width, h: box.height, touch, target })
     }
     const finish = (cancelled: boolean) => {
+      if (raf) { cancelAnimationFrame(raf); raf = 0 }
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', cancel)

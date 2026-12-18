@@ -28,6 +28,15 @@ export function buzz(ms = 8) {
   try { navigator.vibrate?.(ms) } catch { /* not supported */ }
 }
 
+/** Where the floating ghost is. Moved imperatively (transform) so a drag never re-renders React per move. */
+export const ghostPos = { x: 0, y: 0 }
+export const ghostTransform = (x: number, y: number) => `translate3d(${x}px, ${y}px, 0) translate(-50%, -50%) rotate(-3deg)`
+export function moveGhost(x: number, y: number) {
+  ghostPos.x = x; ghostPos.y = y
+  const el = document.querySelector<HTMLElement>('.drag-ghost')
+  if (el) el.style.transform = ghostTransform(x, y)
+}
+
 /** While a drag is on: no page scroll, no text selection, no callouts. */
 export function lockPage(on: boolean) {
   document.body.classList.toggle('dragging-tile', on)
@@ -45,15 +54,17 @@ export function trackPointer(
   },
 ) {
   const sx = e.clientX, sy = e.clientY, th = threshold(e)
-  let x = sx, y = sy, moved = false
+  let x = sx, y = sy, moved = false, raf = 0
+  const flush = () => { raf = 0; o.onMove(x, y) }
   const move = (ev: PointerEvent) => {
     x = ev.clientX; y = ev.clientY
     if (!moved && Math.hypot(x - sx, y - sy) < th) return
     if (!moved) lockPage(true)
     moved = true
-    o.onMove(x, y)
+    if (!raf) raf = requestAnimationFrame(flush) // at most one update per frame
   }
   const end = (cancelled: boolean) => {
+    if (raf) { cancelAnimationFrame(raf); raf = 0 }
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
     window.removeEventListener('pointercancel', cancel)

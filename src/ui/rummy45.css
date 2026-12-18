@@ -104,11 +104,12 @@ button.primary:disabled { opacity: 0.4; cursor: default; }
 .rack .tile { width: calc(var(--slot-w) - var(--tile-gap)); height: var(--tile-h); font-size: calc(var(--slot-w) * 0.7); border-radius: calc(var(--slot-w) * 0.15); }
 .rack-tile { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 .rack-tile.dragging { opacity: 0.3; }
+.rack-tile.dragging .tile { transition: none; }
 .rack-tile.valid .tile { box-shadow: inset 0 0 0 1px #d6c9a4, inset 0 2px 0 #fff, inset 0 -5px 0 #49c985, 0 3px 0 #b3a47a, 0 5px 7px rgba(0, 0, 0, 0.35); }
 .rack-tile.valid .tile.selected { box-shadow: inset 0 0 0 2px #ffd34e, inset 0 -5px 0 #49c985, 0 3px 0 #b3a47a, 0 0 0 2px #ffd34e, 0 9px 10px rgba(0, 0, 0, 0.4); }
 .rack-tile .tile { pointer-events: none; }
 .rack-tile:hover .tile:not(.selected) { transform: translateY(-3px); }
-.drag-ghost { position: fixed; display: flex; gap: 3px; transform: translate(-50%, -50%) rotate(-3deg); pointer-events: none; z-index: 30; filter: drop-shadow(0 10px 8px rgba(0, 0, 0, 0.5)); }
+.drag-ghost { position: fixed; left: 0; top: 0; will-change: transform; display: flex; gap: 3px; pointer-events: none; z-index: 30; filter: drop-shadow(0 10px 8px rgba(0, 0, 0, 0.5)); }
 .drag-ghost .tile { transform: scale(1.06); }
 
 /* Compact rack: only cosmetic details change in narrow containers; sizes and spacing are fluid above. */
