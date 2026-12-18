@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState, type PointerEvent as ReactPointerEvent } from 'react'
 import type { Tile } from '../engine/tiles'
 import { faceValue, tileLabel } from '../engine/tiles'
+import { tr } from '../i18n'
 import { type Rack as RackSlots, moveTile } from './rackLogic'
 import { TileView } from './TileView'
 import { TOUCH_LIFT, buzz, dropTargetAt, lockPage, overRack, threshold } from './drag'
@@ -183,7 +184,7 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
                       onContextMenu={(e) => e.preventDefault()}
                       data-testid={`rack-tile-${t.id}`}
                     >
-                      <TileView tile={t} selected={selected.includes(t.id)} onClick={() => {}} title={`${tileLabel(t)} (${faceValue(t)})`} />
+                      <TileView tile={t} selected={selected.includes(t.id)} onClick={() => {}} title={`${tr(tileLabel(t))} (${faceValue(t)})`} />
                     </div>
                   )}
                 </div>

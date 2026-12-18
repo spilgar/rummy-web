@@ -1,3 +1,4 @@
+import { msg } from '../i18n/msg'
 // Browser side of a room: one WebSocket, automatic reconnect, seat token in localStorage.
 
 import { useCallback, useEffect, useRef, useState } from 'react'
@@ -28,7 +29,7 @@ export function useRoom(code: string, name: string) {
 
   useEffect(() => {
     const base = serverUrl()
-    if (!base) { setFatal('No game server is configured for this site yet.'); return }
+    if (!base) { setFatal(msg('on.noServer')); return }
     let closed = false
     let retry = 0
     let timer: ReturnType<typeof setTimeout>
@@ -45,7 +46,7 @@ export function useRoom(code: string, name: string) {
         const m = JSON.parse(e.data) as ServerMsg
         if (m.type === 'welcome') { localStorage.setItem(tokenKey, m.token); setConn('open'); setFatal('') }
         else if (m.type === 'state') { setView(m); setError('') }
-        else if (m.type === 'error' && m.message === 'You were removed from the room.') {
+        else if (m.type === 'error' && m.message === msg('on.removed')) {
           closed = true; localStorage.removeItem(tokenKey); setFatal(m.message); s.close()
         } else if (m.type === 'error') {
           // Before we have a seat, an error means we can't join this room.
