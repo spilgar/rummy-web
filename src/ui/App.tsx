@@ -534,7 +534,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
           onDropOut={dropOut}
         />
         </div>
-        <div className="log">{game.log.slice(-4).map((l, i) => <div key={i}>{tr(l)}</div>)}</div>
+        <div key={fresh?.n ?? 0} className={'log' + (fresh && fresh.who !== HUMAN ? ' dup' : '')}>{game.log.slice(-4).map((l, i) => <div key={i}>{tr(l)}</div>)}</div>
       </section>
 
       {/* Always mounted (hidden when idle) so its compositor layer exists before the first touch. */}

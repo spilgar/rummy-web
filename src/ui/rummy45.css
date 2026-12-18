@@ -429,7 +429,8 @@ header .help-btn + button { margin-left: 8px; }
 .meld { border: 1px solid var(--edge); }
 
 /* Modern pass: pill buttons, glass hint, calmer rack. */
-header button, .sorts button, .meld-actions button, .help-btn { border-radius: 999px; background: rgba(255, 255, 255, 0.09); border: 1px solid var(--edge); color: var(--ink); padding: 4px 14px; }
+header button, .sorts button, .meld-actions button, .help-btn { border-radius: 999px; background: rgba(255, 255, 255, 0.09); border: 1px solid var(--edge); color: var(--ink); }
+header button:not(.help-btn), .sorts button, .meld-actions button { padding: 4px 14px; }
 button.primary { border-radius: 999px; box-shadow: 0 4px 14px color-mix(in srgb, var(--accent) 35%, transparent); }
 .tip { background: rgba(10, 18, 22, 0.82); color: var(--ink); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); border: 1px solid var(--edge); border-radius: 14px; }
 .tip button { background: rgba(255, 255, 255, 0.12); border-color: var(--edge); color: var(--ink); border-radius: 999px; }
@@ -437,10 +438,11 @@ button.primary { border-radius: 999px; box-shadow: 0 4px 14px color-mix(in srgb,
 .slot { background: rgba(0, 0, 0, 0.12); box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.3); }
 .tile.joker .stands, .tile.joker .num { color: #4b1478; }
 .tile.joker .stands { font-size: 10px; font-weight: 700; opacity: 1; }
-.meld .owner, .meld > .muted { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; opacity: .6; }
+.meld-owner { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; opacity: .6; }
 
 /* Leftovers: no duplicate line while the opponent toast shows the same action; keep the hint off the melds on short landscape screens. */
-@media (max-width: 640px) { .table:has(.toast) .log { visibility: hidden; } }
+@keyframes log-dup { 0%, 98% { visibility: hidden; } 100% { visibility: visible; } }
+@media (max-width: 640px) { .log.dup { animation: log-dup 3.2s linear; } }
 @media (orientation: landscape) and (max-height: 520px) { .middle-wrap:has(.meld) .tip { display: none; } }
 .tile.joker.has-stands .stands { font-size: 10px; line-height: 1; bottom: 3px; letter-spacing: -0.02em; }
 .tile.joker.has-stands .num { font-size: 13px; margin-top: -14px; }

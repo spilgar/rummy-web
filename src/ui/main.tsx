@@ -6,7 +6,7 @@ import { newCode, serverUrl } from '../online/useRoom'
 import { useLang } from '../i18n'
 import './rummy45.css'
 
-const THEMES = ['dusk', 'slate', 'moss', 'graphite', 'felt']
+const THEMES = ['dusk', 'slate', 'graphite', 'felt']
 const themeParam = new URLSearchParams(location.search).get('theme')
 if (themeParam && THEMES.includes(themeParam)) document.documentElement.dataset.theme = themeParam
 
