@@ -1,4 +1,4 @@
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import type { GameState } from '../engine/game'
 import { arrange, arrangeTiles, pinned } from '../engine/melds'
 import type { Tile } from '../engine/tiles'
@@ -36,13 +36,21 @@ export function DiscardsSheet({ game, me, canDraw, canTakeAt, pickIdx, setPickId
     const melds = me.opened ? game.melds.filter((m) => !!arrange([...pinned(m.slots), { tile: picked }], m.kind)) : []
     return { melds, mates: mates(picked, me.hand) }
   }, [picked, me, game.melds])
+  const gridRef = useRef<HTMLDivElement>(null)
+  // Open at the newest discards, and keep the picked tile in view when the hints below take space.
+  useEffect(() => { const g = gridRef.current; if (g) g.scrollTop = g.scrollHeight }, [])
+  useEffect(() => {
+    const g = gridRef.current
+    const el = pickIdx !== null ? g?.children[pickIdx] : null
+    if (g && el) el.scrollIntoView({ block: 'nearest' })
+  }, [pickIdx, hints])
   const can = pickIdx !== null && canTakeAt(pickIdx)
   const n = pickIdx !== null ? pile.length - pickIdx : 0
   return (
     <div className="overlay" onClick={onClose}>
       <div className="dialog discards-sheet" onClick={(e) => e.stopPropagation()}>
         <h2>{t('discardsTitle', { n: pile.length })}</h2>
-        <div className="discards-grid">
+        <div className="discards-grid" ref={gridRef}>
           {pile.map((tile, i) => {
             const ok = canTakeAt(i)
             const above = pickIdx !== null && i >= pickIdx
