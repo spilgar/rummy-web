@@ -115,7 +115,7 @@ button.primary:disabled { opacity: 0.4; cursor: default; }
 @container rack (max-width: 560px) {
   .rack { border-radius: 12px; }
   .rack .tile { font-size: calc(var(--slot-w) * 0.72); border-radius: 4px; box-shadow: inset 0 0 0 1px #d6c9a4, inset 0 2px 0 #fff, 0 2px 0 #b3a47a, 0 3px 4px rgba(0, 0, 0, 0.35); }
-  .rack .tile .pip { width: 0.18em; height: 0.18em; }
+  .rack .tile .pip { width: max(0.22em, 6px); height: max(0.22em, 6px); }
   .slot { border-radius: 5px; }
 }
 
@@ -332,3 +332,34 @@ header .help-btn + button { margin-left: 8px; }
   .middle > .piles { align-items: flex-start; }
   .middle > .piles .stock { position: sticky; top: 0; z-index: 1; }
 }
+
+/* Round 3: colour-blind friendly marks, clearer joker, confetti, log dialog */
+.tile .pip { border-radius: 0; opacity: 1; }
+.tile .pip-red { border-radius: 50%; }
+.tile .pip-yellow { clip-path: polygon(50% 0, 100% 100%, 0 100%); }
+.tile .pip-blue { border-radius: 1px; }
+.tile .pip-black { clip-path: polygon(50% 0, 100% 50%, 50% 100%, 0 50%); }
+.tile .pip { width: 0.24em; height: 0.24em; }
+.tile.joker { background: linear-gradient(180deg, #f7ecff 0%, #e6d2f7 70%, #d6baee 100%); color: #6a1fa3; font-size: 1.2em; box-shadow: inset 0 0 0 2px #a76bd8, inset 0 2px 0 #fff, 0 3px 0 #8b5bb3, 0 5px 7px rgba(0, 0, 0, 0.35); }
+.tile.has-stands.joker .num { font-size: 15px; }
+.dialog.logdlg { max-width: min(480px, 92vw); }
+.dialog.logdlg h3 { margin: 6px 0 0; font-size: 15px; }
+.logfull { max-height: 34dvh; overflow-y: auto; font-size: 13px; line-height: 1.45; display: grid; gap: 1px; }
+.logfull div:first-child { font-weight: 700; }
+.dialog { position: relative; }
+.confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; border-radius: 12px; }
+.confetti i { position: absolute; top: -12px; width: 8px; height: 12px; opacity: 0; animation: confetti-fall linear forwards; }
+@keyframes confetti-fall { 0% { opacity: 1; translate: 0 0; } 100% { opacity: 1; translate: 20px 520px; rotate: 540deg; } }
+@media (prefers-reduced-motion: reduce) { .confetti { display: none; } }
+@media (orientation: landscape) and (max-height: 520px) { header .help-btn { width: 24px; height: 24px; font-size: 13px; margin-left: 4px; } header .help-btn + .help-btn { margin-left: 4px; } }
+
+.tile.joker.selected { box-shadow: inset 0 0 0 2px #ffd34e, inset 0 2px 0 #fff, 0 3px 0 #8b5bb3, 0 0 0 2px #ffd34e, 0 9px 10px rgba(0, 0, 0, 0.4); }
+.rack .tile .pip, .fan .tile .pip { min-width: 6px; min-height: 6px; }
+/* Long games: wide score tables scroll sideways and the buttons stay reachable. */
+.dialog table.board { display: block; max-width: 100%; overflow-x: auto; }
+.dialog table.board td, .dialog table.board th { padding: 6px 8px; white-space: nowrap; }
+.dialog table.board td:first-child, .dialog table.board th:first-child { position: sticky; left: 0; background: #f3efe3; }
+.dialog .dialog-actions { position: sticky; bottom: -16px; background: #f3efe3; padding: 8px 0 2px; }
+
+.rack .tile.selected { box-shadow: inset 0 0 0 2px #ffd34e, inset 0 2px 0 #fff, 0 3px 0 #b3a47a, 0 0 0 2px #ffd34e, 0 9px 10px rgba(0, 0, 0, 0.4); }
+.rack .tile.joker.selected { box-shadow: inset 0 0 0 2px #ffd34e, inset 0 2px 0 #fff, 0 3px 0 #8b5bb3, 0 0 0 2px #ffd34e, 0 9px 10px rgba(0, 0, 0, 0.4); }

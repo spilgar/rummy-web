@@ -8,6 +8,8 @@ import { RackBoard } from './Rack'
 import { TOUCH_LIFT, buzz, overRack, trackPointer } from './drag'
 import { COLS, WIDE_COLS, type Rack, autoSort, emptyRack, groupsOf, reflowRack, syncRack } from './rackLogic'
 import { RulesDialog, FirstRunTip } from './RulesDialog'
+import { Confetti } from './Confetti'
+import { sfx, soundOn, setSoundOn } from './sound'
 
 // Phones in landscape and desktop-sized windows have room for 14 slots per rack row.
 const LANDSCAPE_Q = '(orientation: landscape) and (max-height: 520px), (min-width: 900px)'
@@ -112,6 +114,10 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   }, [cols])
   const [confirmNew, setConfirmNew] = useState(false)
   const [showRules, setShowRules] = useState(false)
+  const [showLog, setShowLog] = useState(false)
+  const [sound, setSound] = useState(soundOn)
+  const [speed, setSpeed] = useState<'slow' | 'normal' | 'fast'>(() => { try { const v = localStorage.getItem('rummy45:speed'); return v === 'slow' || v === 'fast' ? v : 'normal' } catch { return 'normal' } })
+  const pace = { slow: 1.7, normal: 1, fast: 0.35 }[speed]
 
   useEffect(() => {
     if (online) return
@@ -146,6 +152,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
     setGame(r.state)
     setSelected([])
     if (move.type !== 'draw') flash(game, r.state, player)
+    else sfx('draw')
     return true
   }
 
@@ -156,6 +163,10 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
       ...(after.discard.length > before.discard.length ? [after.discard.at(-1)!.id] : []),
     ]
     setFresh({ ids, text: after.log.at(-1) ?? '', who, n: Date.now() })
+    if (after.phase !== 'roundOver') {
+      const opened = after.players[who].opened && !before.players[who].opened
+      sfx(opened ? 'open' : after.discard.length > before.discard.length ? 'discard' : after.melds.length !== before.melds.length || ids.length ? 'meld' : 'draw')
+    }
   }
 
   const undo = () => {
@@ -196,11 +207,18 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
       flash(s, r.state, player)
       s = r.state
       setGame(s)
-      setTimeout(step, 750)
+      setTimeout(step, 750 * pace)
     }
-    const t = setTimeout(step, 700)
+    const t = setTimeout(step, 700 * pace)
     return () => clearTimeout(t)
   }, [game?.current, game?.round, game?.phase === 'roundOver']) // eslint-disable-line
+
+  // A short jingle when the round ends.
+  useEffect(() => {
+    if (game?.phase !== 'roundOver' || !game.result) return
+    const pts = game.result.points
+    sfx(pts[HUMAN] >= Math.max(...pts) ? 'win' : 'lose')
+  }, [game?.phase, game?.round]) // eslint-disable-line
 
   // Record each finished round once.
   useEffect(() => {
@@ -223,6 +241,11 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
         <label>Bot level
           <select value={level} onChange={(e) => setLevel(e.target.value as BotLevel)}>
             <option value="easy">Easy</option><option value="normal">Normal</option>
+          </select>
+        </label>
+        <label>Bot speed
+          <select value={speed} onChange={(e) => { const v = e.target.value as 'slow' | 'normal' | 'fast'; setSpeed(v); try { localStorage.setItem('rummy45:speed', v) } catch { /* ignore */ } }}>
+            <option value="slow">Slow</option><option value="normal">Normal</option><option value="fast">Fast</option>
           </select>
         </label>
         <label>Play to
@@ -384,6 +407,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
         {game.phase !== 'roundOver' && (
           <span className={'turn-chip' + (myTurn ? ' yours' : '')}>{myTurn ? 'Your turn' : `${game.players[game.current].name}…`}</span>
         )}
+        <button className="help-btn" onClick={() => setShowLog(true)} aria-label="Scores and log" title="Scores and log">≡</button>
         <button className="help-btn" onClick={() => setShowRules(true)} aria-label="Rules">?</button>
         {(!online || online.isHost) && <button onClick={() => (game.phase === 'roundOver' ? leaveGame() : setConfirmNew(true))}>{online ? 'Lobby' : 'New game'}</button>}
       </header>
@@ -503,6 +527,28 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
 
       {showRules && <RulesDialog rules={game.rules} onClose={() => setShowRules(false)} />}
 
+      {showLog && (
+        <div className="overlay" onClick={() => setShowLog(false)}>
+          <div className="dialog logdlg" onClick={(e) => e.stopPropagation()}>
+            <h2>Scores</h2>
+            <table className="board" ref={(el) => { if (el) el.scrollLeft = el.scrollWidth }}>
+              <thead><tr><th />{history.map((_, r) => <th key={r} className="r">R{r + 1}</th>)}<th className="r">Total</th></tr></thead>
+              <tbody>
+                {game.players.map((p, i) => (
+                  <tr key={i}><td><strong>{p.name}</strong></td>{history.map((pts, r) => <td key={r} className="r">{pts[i]}</td>)}<td className="r"><b>{p.total}</b></td></tr>
+                ))}
+              </tbody>
+            </table>
+            <h3>Moves this round</h3>
+            <div className="logfull">{[...game.log].reverse().map((l, i) => <div key={i}>{l}</div>)}</div>
+            <div className="dialog-actions">
+              <button onClick={() => { const v = !sound; setSound(v); setSoundOn(v); if (v) sfx('turn') }}>{sound ? '🔊 Sound on' : '🔇 Sound off'}</button>
+              <button className="primary" onClick={() => setShowLog(false)}>Close</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {confirmNew && (
         <div className="overlay" onClick={() => setConfirmNew(false)}>
           <div className="dialog" onClick={(e) => e.stopPropagation()}>
@@ -526,12 +572,13 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
         return (
           <div className="overlay">
             <div className="dialog">
+              {over && ranking[0].i === HUMAN && <Confetti />}
               <h2>
                 {over ? `${ranking[0].p.name} ${ranking[0].i === HUMAN ? 'win' : 'wins'} the game!`
                   : game.result.closer === null ? 'Round over' : `${game.players[game.result.closer].name} closed the round`}
               </h2>
               {!over && target > 0 && <div className="muted">First to {target} points. {leaders > 1 && top >= target ? 'Tied at the top, so one more round.' : ''}</div>}
-              <table className="board">
+              <table className="board" ref={(el) => { if (el) el.scrollLeft = el.scrollWidth }}>
                 <thead>
                   <tr><th />{rows.map((_, r) => <th key={r} className="r">R{r + 1}</th>)}<th className="r">Total</th></tr>
                 </thead>
@@ -548,11 +595,11 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
               <div className="muted lines">
                 {game.players.map((p, i) => <div key={i}><b>{p.name}:</b> {game.result!.lines[i].join(' · ') || 'No points'}</div>)}
               </div>
-              {over
+              <div className="dialog-actions">{over
                 ? (!online || online.isHost) && <button className="primary" onClick={leaveGame}>{online ? 'Back to lobby' : 'New game'}</button>
                 : online
                   ? online.isHost ? <button className="primary" onClick={() => { setSelected([]); online.nextRound() }}>Next round</button> : <div className="muted">Waiting for the host to start the next round…</div>
-                  : <button className="primary" onClick={() => { setSelected([]); setUndoStack([]); setGame(deal(game)) }}>Next round</button>}
+                  : <button className="primary" onClick={() => { setSelected([]); setUndoStack([]); setGame(deal(game)) }}>Next round</button>}</div>
             </div>
           </div>
         )
