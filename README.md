@@ -64,6 +64,17 @@ Rules followed: 106 tiles with 2 jokers; the first player gets 15 tiles and the 
 - There is no bottom button bar: Open appears on the table only when you can open; everything else is drag and drop (discard, meld, add, draw). A small Undo shows in the status row after a move.
 - Scoring: choose One round, or play to 100 / 200 / 300 points. After each round a scoreboard shows every round and the totals; the first to the target with a clear lead wins (a tie at the top plays one more round). `?auto` in the URL makes you a bot too, to watch a whole game.
 - Installable: `rummy45/` has a web manifest, icons and a service worker (registered in production builds). Served over https it can be added to the home screen, runs fullscreen and works offline after the first load. Plain http on a LAN won't register the service worker, but iOS still offers Add to Home Screen.
+
+## Playing Rummy 45 online
+
+Friends play over WebSockets against one authoritative server, with one room per game.
+
+- `src/rummy45/online/room.ts` is the whole multiplayer logic with no networking (seats, host, tokens, bots, moves), fully tested. `engine/view.ts` (`maskFor`) is the privacy boundary: each player only receives their own hand; other hands and the stock are face-down placeholders and the shuffle seed is removed.
+- `server/` is a Cloudflare Worker plus one Durable Object per room. It feeds messages into `Room`, persists the state to storage (so a room survives restarts) and broadcasts each player's masked view. Bots move via a Durable Object alarm.
+- A seat is reclaimed after a refresh or a dropped connection with a secret token kept in `localStorage`.
+- Locally: `cd server && npm install && npm run dev` (port 8787), then `npm run dev -- --host` in the root. "Play with friends online" appears on the deal screen. Phones on the LAN work because the page connects to the server on its own host.
+- Deploying: `cd server && npx wrangler login && npm run deploy` prints a `https://rummy45-server.<you>.workers.dev` URL. In the GitHub repo add the Actions variable `RUMMY_SERVER` = `wss://rummy45-server.<you>.workers.dev`, then re-run the Pages workflow.
+
 - Discard pile (default house rule, from Iulian): the whole pile is shown. Before you open you may take only the last discard; after opening you may take any tile except the first discarded, picking up every tile above it too. The tile you chose must go into a meld (or be added to one) that turn. Bots only ever take the last discard.
 - Phones in landscape get their own fixed one-screen layout (bots in a slim top bar, piles left and melds right, rack sized by screen height, notch-safe edges); the installed app may rotate freely. The game in progress is saved in localStorage and restored on reload (a `?seed=` link always starts fresh). Table melds have no buttons: drag tiles onto them, or select tiles and tap a meld; Swap joker appears only when it applies.
 - On landscape phones the rack has 14 slots per row (2 spare for gaps between groups) and smaller tiles; rotating the phone re-lays the rack without losing tiles.

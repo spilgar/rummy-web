@@ -197,12 +197,23 @@ body.dragging-tile { overflow: hidden; touch-action: none; user-select: none; -w
 .board .now { font-weight: 700; color: #a56a00; }
 .dialog .lines { margin-bottom: 12px; display: grid; gap: 2px; }
 
+/* Online lobby */
+.lobby { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.lobby li { display: flex; align-items: center; gap: 8px; }
+.lobby li button { margin-left: auto; }
+.dot { width: 10px; height: 10px; border-radius: 50%; background: #777; display: inline-block; }
+.dot.on { background: #4ade80; }
+.conn-banner { position: fixed; top: 0; left: 0; right: 0; z-index: 50; background: #b45309; color: #fff; text-align: center; padding: 6px; font-size: 14px; }
+.error { color: #fca5a5; }
+
 /* The whole discard pile, oldest first. Tiles you can't take are dimmed. */
 .discard-zone { flex: 1 1 auto; min-width: 0; text-align: left; }
 .fan { display: flex; flex-wrap: wrap; gap: 2px; margin-top: 4px; }
 .fan .tile { width: 28px; height: 38px; font-size: 18px; border-radius: 4px; }
 .fan .tile.dim { opacity: .55; }
 @media (max-width: 640px) { .pile.discard-zone { display: block; } .pile.discard-zone > .muted { display: block; margin: 0; } .piles { align-items: flex-start; } .fan .tile { width: 26px; height: 35px; font-size: 17px; } }
+.badge.offline { background: #b45309; color: #fff; }
+
 
 /* Setup screen and small dialogs */
 .setup .intro, .setup h1 { margin: 0; }

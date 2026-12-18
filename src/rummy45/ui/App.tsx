@@ -12,7 +12,32 @@ import { RulesDialog, FirstRunTip } from './RulesDialog'
 // Phones in landscape and desktop-sized windows have room for 14 slots per rack row.
 const LANDSCAPE_Q = '(orientation: landscape) and (max-height: 520px), (min-width: 900px)'
 
-const HUMAN = 0
+/** Wiring for an online game: the server's masked game view plus ways to act on it. */
+export interface Online {
+  game: GameState
+  seat: number
+  target: number
+  history: number[][]
+  error: string
+  isHost: boolean
+  /** Per seat: is that player's connection up? */
+  connected: boolean[]
+  /** Used to remember your rack layout across a refresh. */
+  code: string
+  send: (move: Move) => void
+  nextRound: () => void
+  newGame: () => void
+}
+
+const rackKey = (code: string) => `rummy45:rack:${code}`
+function loadRack(code: string, cols: number): Rack | null {
+  try {
+    const r = JSON.parse(localStorage.getItem(rackKey(code)) ?? 'null')
+    if (Array.isArray(r) && r.length === emptyRack(cols).length) return r
+  } catch { /* ignore */ }
+  return null
+}
+
 const SAVE_KEY = 'rummy45:save:v1'
 interface Saved { v: 1; game: GameState | null; rules: RuleConfig; botCount: number; target: number; level: BotLevel; history: number[][]; rack: Rack; cols?: number }
 /** The game in progress survives a reload or iOS dropping the tab. A ?seed= link always starts fresh. */
@@ -24,21 +49,26 @@ function loadSave(): Saved | null {
   } catch { return null }
 }
 
-export function App() {
-  const [saved] = useState(loadSave)
+export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: () => void }) {
+  const HUMAN = online ? online.seat : 0
+  const [saved] = useState(() => (online ? null : loadSave())) // an online game is never restored from a local save
   // 12 slots per row, 14 on landscape phones (spare slots for gaps); tile size scales with the screen.
   const [wide, setWide] = useState(() => matchMedia(LANDSCAPE_Q).matches)
   const cols = wide ? WIDE_COLS : COLS
   const [rules, setRules] = useState<RuleConfig>(saved?.rules ?? DEFAULT_RULES)
   const [botCount, setBotCount] = useState(saved?.botCount ?? 1)
-  const [target, setTarget] = useState(saved?.target ?? 200) // play to this many points; 0 = a single round
+  const [localTarget, setTarget] = useState(saved?.target ?? 200) // play to this many points; 0 = a single round
   // Points per finished round, one row per round, for the scoreboard.
-  const [history, setHistory] = useState<number[][]>(saved?.history ?? [])
+  const [localHistory, setHistory] = useState<number[][]>(saved?.history ?? [])
   const [level, setLevel] = useState<BotLevel>(saved?.level ?? 'normal')
-  const [game, setGame] = useState<GameState | null>(saved?.game ?? null)
+  const [localGame, setGame] = useState<GameState | null>(saved?.game ?? null)
+  const game = online ? online.game : localGame
+  const target = online ? online.target : localTarget
+  const history = online ? online.history : localHistory
   const [rack, setRack] = useState<Rack>(() => {
     // A saved rack is re-laid for today's column count. Saves from older builds did not record it
     // (and could be scrambled by a rotation bug), so those start from a fresh layout instead.
+    if (online) return loadRack(online.code, cols) ?? emptyRack(cols)
     const r = saved?.rack
     return r && saved?.cols && r.length >= saved.cols * 2 ? reflowRack(r, saved.cols, cols) : emptyRack(cols)
   }) // where the player has put each tile
@@ -84,12 +114,13 @@ export function App() {
   const [showRules, setShowRules] = useState(false)
 
   useEffect(() => {
+    if (online) return
     try {
       if (game) localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, game, rules, botCount, target, level, history, rack, cols: layoutCols } satisfies Saved))
       else localStorage.removeItem(SAVE_KEY)
     } catch { /* private mode or full: just don't save */ }
   }, [game, rules, botCount, target, level, history, rack, layoutCols])
-  const leaveGame = () => { botRun.current++; setConfirmNew(false); setUndoStack([]); setGame(null) }
+  const leaveGame = () => { botRun.current++; setConfirmNew(false); setUndoStack([]); if (online) online.newGame(); else setGame(null) }
   const [fresh, setFresh] = useState<{ ids: number[]; text: string; who: number; n: number } | null>(null)
 
   const start = () => {
@@ -107,6 +138,7 @@ export function App() {
 
   const play = (move: Move, player = HUMAN): boolean => {
     if (!game) return false
+    if (online) { online.send(move); setSelected([]); setError(''); return true }
     const r = applyMove(game, player, move)
     if (!r.ok) { setError(r.error); return false }
     setError('')
@@ -134,8 +166,20 @@ export function App() {
     setSelected([]); setError(''); setFresh(null)
   }
 
+  // Online: show what the other players just did, remember the rack, and surface the server's complaints.
+  const prevGame = useRef<GameState | null>(null)
+  useEffect(() => {
+    if (!online) return
+    const prev = prevGame.current
+    if (prev && prev.round === online.game.round && prev.log.length < online.game.log.length) flash(prev, online.game, prev.current)
+    prevGame.current = online.game
+  }, [online?.game]) // eslint-disable-line
+  useEffect(() => { if (online?.error) setError(online.error) }, [online?.error])
+  useEffect(() => { if (online) localStorage.setItem(rackKey(online.code), JSON.stringify(rack)) }, [rack]) // eslint-disable-line
+
   // Bots take their turns one move at a time so you can follow along.
   useEffect(() => {
+    if (online) return
     if (!game || game.phase === 'roundOver') return
     const cur = game.players[game.current]
     if (!cur.isBot) return
@@ -160,7 +204,7 @@ export function App() {
 
   // Record each finished round once.
   useEffect(() => {
-    if (game?.phase === 'roundOver' && game.result) {
+    if (!online && game?.phase === 'roundOver' && game.result) {
       const round = game.round, pts = game.result.points
       setHistory((h) => (h.length >= round ? h : [...h, pts]))
     }
@@ -201,6 +245,7 @@ export function App() {
         </label>
         <label className="check"><input type="checkbox" checked={rules.handPenalty} onChange={(e) => setRules({ ...rules, handPenalty: e.target.checked })} /> Subtract tiles left in hand</label>
         <button className="primary" onClick={start}>Deal</button>
+        {onPlayOnline && <button onClick={onPlayOnline}>Play with friends online</button>}
         {showRules && <RulesDialog rules={rules} onClose={() => setShowRules(false)} />}
       </div>
     )
@@ -237,6 +282,7 @@ export function App() {
 
   /** Meld every valid group on the rack, one after the other, stopping at the first the rules refuse. */
   const meldAll = () => {
+    if (online) { for (const i of validGroups) online.send({ type: 'meld', tiles: i.g.ids }); return }
     let s = game
     for (const i of validGroups) {
       const r = applyMove(s, HUMAN, { type: 'meld', tiles: i.g.ids })
@@ -339,13 +385,13 @@ export function App() {
           <span className={'turn-chip' + (myTurn ? ' yours' : '')}>{myTurn ? 'Your turn' : `${game.players[game.current].name}…`}</span>
         )}
         <button className="help-btn" onClick={() => setShowRules(true)} aria-label="Rules">?</button>
-        <button onClick={() => (game.phase === 'roundOver' ? leaveGame() : setConfirmNew(true))}>New game</button>
+        {(!online || online.isHost) && <button onClick={() => (game.phase === 'roundOver' ? leaveGame() : setConfirmNew(true))}>{online ? 'Lobby' : 'New game'}</button>}
       </header>
 
       <section className="opponents">
         {game.players.map((p, i) => (
           <div key={i} className={'opp' + (i === HUMAN ? ' me' : '') + (game.current === i && game.phase !== 'roundOver' ? ' active' : '')}>
-            <div><strong>{p.name}</strong> {p.opened && <span className="badge">opened</span>}</div>
+            <div><strong>{p.name}</strong> {online && i !== HUMAN && !p.isBot && !online.connected[i] && <span className="badge offline">offline</span>} {p.opened && <span className="badge">opened</span>}</div>
             {i !== HUMAN && <div className="backs">{p.hand.map((t) => <span key={t.id} className="back" />)}</div>}
             <div className="muted">{p.hand.length}<span className="tw"> tiles</span> · <b>{p.total}</b><span className="tw"> pts</span></div>
           </div>
@@ -460,11 +506,11 @@ export function App() {
       {confirmNew && (
         <div className="overlay" onClick={() => setConfirmNew(false)}>
           <div className="dialog" onClick={(e) => e.stopPropagation()}>
-            <h2>Leave this game?</h2>
-            <div className="muted">Your game in progress will be lost.</div>
+            <h2>{online ? 'End this game for everyone?' : 'Leave this game?'}</h2>
+            <div className="muted">{online ? 'Everyone goes back to the lobby.' : 'Your game in progress will be lost.'}</div>
             <div className="dialog-actions">
               <button onClick={() => setConfirmNew(false)}>Keep playing</button>
-              <button className="primary" onClick={leaveGame}>New game</button>
+              <button className="primary" onClick={leaveGame}>{online ? 'Back to lobby' : 'New game'}</button>
             </div>
           </div>
         </div>
@@ -503,8 +549,10 @@ export function App() {
                 {game.players.map((p, i) => <div key={i}><b>{p.name}:</b> {game.result!.lines[i].join(' · ') || 'No points'}</div>)}
               </div>
               {over
-                ? <button className="primary" onClick={leaveGame}>New game</button>
-                : <button className="primary" onClick={() => { setSelected([]); setUndoStack([]); setGame(deal(game)) }}>Next round</button>}
+                ? (!online || online.isHost) && <button className="primary" onClick={leaveGame}>{online ? 'Back to lobby' : 'New game'}</button>
+                : online
+                  ? online.isHost ? <button className="primary" onClick={() => { setSelected([]); online.nextRound() }}>Next round</button> : <div className="muted">Waiting for the host to start the next round…</div>
+                  : <button className="primary" onClick={() => { setSelected([]); setUndoStack([]); setGame(deal(game)) }}>Next round</button>}
             </div>
           </div>
         )

@@ -27,6 +27,7 @@ jobs:
       - run: npm run build
         env:
           BASE: /${{ github.event.repository.name }}/
+          VITE_RUMMY_SERVER: ${{ vars.RUMMY_SERVER }} # wss://... of the deployed room server; empty hides online play
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
