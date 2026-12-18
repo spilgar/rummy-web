@@ -3,7 +3,7 @@
   --bg: #16262b; --page: radial-gradient(120% 90% at 50% 0%, #25414a 0%, #172b31 55%, #101d22 100%);
   --panel: rgba(8, 18, 22, 0.42); --panel-hi: rgba(120, 190, 190, 0.14); --panel-grid: rgba(255, 255, 255, 0.07);
   --ink: #eef2ef; --paper: #f3f1ea; --accent: #ffd34e; --ok: #49c985;
-  --rack-a: #5b4a3a; --rack-b: #43362b; --edge: rgba(255, 255, 255, 0.09); --radius: 16px;
+  --rack-a: #3a555d; --rack-b: #283d44; --edge: rgba(255, 255, 255, 0.09); --radius: 16px;
 }
 [data-theme='slate'] {
   --bg: #12151f; --page: radial-gradient(110% 80% at 50% -10%, #2a3350 0%, #151a2b 55%, #0d1019 100%);
