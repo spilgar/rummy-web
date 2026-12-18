@@ -161,9 +161,11 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
       const scrolling = autoScroll(ex)
       if (scrolling || performance.now() - t0 < 120) raf = requestAnimationFrame(work)
       // A generous strip above the rack counts as the rack, so a slightly high release while rearranging never discards.
-      const inRack = overRack(ex, ey, 6, 64)
+      // Melds win over the strip, so the lowest melds stay droppable when the table fills up.
+      const hit = dropTargetAt(ex, ey)
+      const inRack = overRack(ex, ey, 6) || (overRack(ex, ey, 6, 64) && !hit?.startsWith('meld:'))
       const nextOver = inRack ? nearestSlot(ex, ey) : null
-      const nextTarget = inRack ? null : dropTargetAt(ex, ey)
+      const nextTarget = inRack ? null : hit
       if (nextOver !== over || nextTarget !== target) buzz(4)
       over = nextOver
       target = nextTarget
