@@ -75,7 +75,7 @@ header button { margin-left: auto; }
 button.primary { background: #ffd34e; border: 0; color: #2a2100; font-weight: 600; padding: 6px 14px; border-radius: 6px; }
 button.primary:disabled { opacity: 0.4; cursor: default; }
 
-.overlay { position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: grid; place-items: center; }
+.overlay { z-index: 20; position: fixed; inset: 0; background: rgba(0, 0, 0, 0.6); display: grid; place-items: center; }
 .dialog { background: #f3efe3; color: #1d2a24; border-radius: 12px; padding: 20px 24px; min-width: 320px; max-width: 90vw; display: grid; gap: 12px; }
 .dialog h2 { margin: 0; }
 .dialog table { width: 100%; border-collapse: collapse; }
@@ -281,3 +281,43 @@ body.dragging-tile { overflow: hidden; touch-action: none; user-select: none; -w
 .err-float, .undo-float { display: none; position: absolute; z-index: 6; }
 .err-float { left: 50%; bottom: 8px; transform: translateX(-50%); background: rgba(90,30,24,.92); color: #ffd9d3; padding: 5px 12px; border-radius: 10px; font-size: 13px; max-width: 70%; pointer-events: none; }
 .undo-float { right: 10px; bottom: 8px; padding: 6px 14px; border-radius: 999px; border: 1px solid #ffd24d; background: rgba(255,210,77,.18); color: inherit; font-size: 13px; }
+
+/* Desktop / tablet: fit exactly one screen, the table area scrolls instead of the page. */
+@media (min-width: 641px) and (min-height: 521px) {
+  .table { position: relative; height: 100dvh; min-height: 0; grid-template-rows: auto auto minmax(0, 1fr) auto; gap: 10px; overflow: hidden; }
+  .toast-slot { position: absolute; top: 50px; left: 50%; transform: translateX(-50%); min-height: 0; margin: 0; z-index: 8; pointer-events: none; }
+  .middle-wrap { min-height: 0; }
+  .middle-wrap > .middle { min-height: 0; overflow: auto; }
+  .opp .backs { margin: 4px 0; }
+}
+
+.help-btn { width: 28px; height: 28px; padding: 0; border-radius: 50%; border: 1px solid rgba(255,255,255,.35); background: rgba(255,255,255,.1); color: inherit; font-weight: 700; font-size: 14px; margin-left: 8px; }
+header .help-btn { margin-left: auto; }
+header .help-btn + button { margin-left: 8px; }
+.setup h1 { display: flex; align-items: center; }
+.dialog.rules { max-width: min(520px, 92vw); gap: 6px; font-size: 14px; line-height: 1.4; }
+.dialog.rules h3 { margin: 8px 0 0; font-size: 15px; }
+.dialog.rules p, .dialog.rules ul { margin: 0; }
+.dialog.rules ul { padding-left: 20px; }
+.dialog.rules .dialog-actions { margin-top: 10px; }
+.tip { position: absolute; z-index: 9; left: 50%; bottom: 8px; pointer-events: none; transform: translateX(-50%); width: min(560px, calc(100% - 16px)); display: flex; align-items: center; gap: 8px; background: #f3efe3; color: #1d2a24; border-radius: 10px; padding: 8px 10px 8px 12px; font-size: 13px; line-height: 1.3; box-shadow: 0 6px 18px rgba(0,0,0,.45); }
+.tip span { flex: 1; }
+.tip button { pointer-events: auto; border: 1px solid #b9b39c; background: #fff; border-radius: 6px; padding: 3px 9px; color: inherit; }
+
+/* Very short/narrow landscape: the highlighted player chip already shows whose turn it is. */
+@media (orientation: landscape) and (max-height: 520px) and (max-width: 700px) { .turn-chip { display: none; } }
+
+/* Desktop: keep tiles from eating the table area on short windows. */
+@media (min-width: 641px) and (min-height: 521px) {
+  .rack { --slot-w: clamp(30px, min(calc((100cqw - var(--chrome)) / var(--cols)), calc((100dvh - 260px) / 10)), 60px); }
+}
+@media (min-width: 641px) and (min-height: 521px) {
+  .middle > .piles { flex: 0 1 46%; min-width: 0; max-height: 100%; overflow-y: auto; overscroll-behavior: contain; }
+  .middle > .melds { flex: 1 1 0; min-width: 0; }
+}
+
+@media (orientation: landscape) and (max-height: 520px) { .tip { width: 50%; } }
+@media (min-width: 641px) and (min-height: 521px) {
+  .middle > .piles { align-items: flex-start; }
+  .middle > .piles .stock { position: sticky; top: 0; z-index: 1; }
+}
