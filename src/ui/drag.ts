@@ -4,7 +4,7 @@
 /** How far above a finger the dragged tile floats, so the finger never hides it. */
 export const TOUCH_LIFT = 46
 /** Fingers wobble more than mice: a press only becomes a drag after this many pixels. */
-export const threshold = (e: { pointerType: string }) => (e.pointerType === 'mouse' ? 5 : 9)
+export const threshold = (e: { pointerType: string }) => (e.pointerType === 'mouse' ? 4 : 4)
 
 /** The nearest drop zone under a point. Zones carry data-drop="discard" | "meld:3" | "table". */
 export function dropTargetAt(x: number, y: number): string | null {

@@ -64,7 +64,7 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
       if (dx || dy) {
         el.animate(
           [{ transform: `translate(${dx}px, ${dy}px)` }, { transform: 'none' }],
-          { duration: landed ? 140 : 170, easing: 'cubic-bezier(.2,.8,.25,1)' },
+          { duration: landed ? 90 : 140, easing: 'cubic-bezier(.2,.8,.25,1)' },
         )
       }
     })
