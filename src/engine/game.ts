@@ -185,7 +185,7 @@ export function applyMove(state: GameState, player: number, move: Move): MoveRes
       if (s.rules.takeDiscard !== 'meld' && index !== last) return fail(msg('err.onlyLast'))
       if (s.rules.takeDiscard === 'meld') {
         if (!me.opened && index !== last) return fail(msg('err.onlyLastBefore'))
-        if (me.opened && index === 0 && last > 0) return fail("You can't take the first discard of the round.")
+        if (me.opened && index === 0 && last > 0) return fail(msg('err.firstDiscard'))
       }
       const taken = s.discard.splice(index)
       const t = taken[0]
@@ -282,8 +282,8 @@ export function applyMove(state: GameState, player: number, move: Move): MoveRes
       if (!tile) return fail(msg('err.tileNotInHand'))
       if (s.rules.takeDiscard === 'meld' && s.turn.tookDiscard !== null && me.hand.some((t) => t.id === s.turn.tookDiscard))
         return fail(msg('err.mustUse'))
-      if (s.turn.tookDiscard === tile.id && me.hand.length > 1) return fail("You can't throw back the tile you just took.")
-      if (me.hand.length === 1 && s.turn.openedThisTurn) return fail("You can't close on the turn you open.")
+      if (s.turn.tookDiscard === tile.id && me.hand.length > 1) return fail(msg('err.throwBack'))
+      if (me.hand.length === 1 && s.turn.openedThisTurn) return fail(msg('err.closeOpen'))
       me.hand = me.hand.filter((t) => t.id !== tile.id)
       s.discard.push(tile)
       say('log.discard', { tile: tileLabel(tile) })
