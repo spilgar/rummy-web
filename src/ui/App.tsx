@@ -341,8 +341,8 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   const planDrop = (target: string, ids: number[]): { move: Move } | { error: string } => {
     if (!canAct) return { error: msg(myTurn ? 'ui.drawFirst' : 'ui.wait') }
     const attempt = (m: Move) => { const r = applyMove(game, HUMAN, m); return r.ok ? null : r.error }
-    if (target === 'discard') {
-      if (ids.length !== 1) return { error: msg('ui.oneTileDiscard') }
+    // One tile dropped on the table (anywhere that isn't a meld) is a discard; two or more open or meld.
+    if (target === 'table' && ids.length === 1) {
       const m: Move = { type: 'discard', tile: ids[0] }
       const err = attempt(m)
       return err ? { error: err } : { move: m }
@@ -463,7 +463,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
           >
             {t('stock')}<br /><b>{game.stock.length}</b>
           </button>
-          <div className={'pile discard-zone' + dropState('discard')} data-drop="discard">
+          <div className="pile discard-zone">
             <div className="muted">{game.discard.length > 0
               ? <button className="pile-all" onClick={() => { setPickIdx(null); setShowDiscards(true) }} title={t('discardsAll', { n: game.discard.length })}>{t('discard')} · {game.discard.length} ▾</button>
               : t('discard')}</div>
