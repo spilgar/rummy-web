@@ -6,7 +6,7 @@ import { type BotLevel, planTurn } from '../engine/bot'
 import { isJoker } from '../engine/tiles'
 import { TileView } from './TileView'
 import { RackBoard } from './Rack'
-import { TOUCH_LIFT, buzz, overRack, trackPointer } from './drag'
+import { TOUCH_LIFT, buzz, ghostPos, ghostTransform, moveGhost, overRack, trackPointer } from './drag'
 import { COLS, WIDE_COLS, type Rack, autoSort, emptyRack, groupsOf, reflowRack, syncRack } from './rackLogic'
 import { RulesDialog, FirstRunTip } from './RulesDialog'
 import { Confetti } from './Confetti'
@@ -90,6 +90,11 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   // A tile (or pile) being dragged, for the floating ghost and the highlighted drop zones.
   const [dragView, setDragView] = useState<{ ids: number[]; x: number; y: number; w: number; h: number; touch: boolean; target: string | null; pile?: 'stock' | 'discard' } | null>(null)
   const justDragged = useRef(false)
+  // The ghost moves by transform (moveGhost); React state only changes when something discrete does.
+  const driveDrag = (d: NonNullable<typeof dragView> | null) => {
+    if (d) moveGhost(d.x, d.y)
+    setDragView((p) => (p && d && p.pile === d.pile && p.target === d.target && p.w === d.w && p.h === d.h && p.touch === d.touch && p.ids.length === d.ids.length && p.ids.every((x, i) => x === d.ids[i]) ? p : d))
+  }
   const prevCols = useRef(cols)
   const pilesRef = useRef<HTMLDivElement>(null)
   const discardCount = game?.discard.length ?? 0
@@ -380,9 +385,9 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
     const lift = touch ? TOUCH_LIFT : 0
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect()
     trackPointer(e, {
-      onMove: (x, y) => setDragView({ ids, x, y: y - lift, w: box.width, h: box.height, touch, target: overRack(x, y - lift) ? 'rack' : null, pile }),
+      onMove: (x, y) => driveDrag({ ids, x, y: y - lift, w: box.width, h: box.height, touch, target: overRack(x, y - lift) ? 'rack' : null, pile }),
       onEnd: (x, y, moved, cancelled) => {
-        setDragView(null)
+        driveDrag(null)
         if (!moved) return
         justDragged.current = true
         setTimeout(() => { justDragged.current = false }, 50)
@@ -523,22 +528,23 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
           cols={cols}
           onChange={setRack}
           onToggle={toggle}
-          onDrag={(d) => setDragView(d)}
+          onDrag={driveDrag}
           onDropOut={dropOut}
         />
         </div>
         <div className="log">{game.log.slice(-4).map((l, i) => <div key={i}>{tr(l)}</div>)}</div>
       </section>
 
-      {dragView && (
-        <div className={'drag-ghost' + (dragView.touch ? ' touch' : '')} style={{ left: dragView.x, top: dragView.y, '--gw': dragView.w + 'px', '--gh': dragView.h + 'px' } as React.CSSProperties}>
+      {/* Always mounted (hidden when idle) so its compositor layer exists before the first touch. */}
+      <div className={'drag-ghost' + (dragView?.touch ? ' touch' : '')} style={{ transform: ghostTransform(ghostPos.x, ghostPos.y), visibility: dragView ? 'visible' : 'hidden', '--gw': (dragView?.w ?? 0) + 'px', '--gh': (dragView?.h ?? 0) + 'px' } as React.CSSProperties}>
+        {dragView && <>
           {dragView.pile === 'stock' ? <span className="ghost-back" /> : dragView.ids.slice(0, 4).map((id) => {
             const t = tileMap.get(id) ?? game.discard.find((d) => d.id === id)
             return t ? <TileView key={id} tile={t} onClick={() => {}} /> : null
           })}
           {dragView.ids.length > 1 && <span className="ghost-count">{dragView.ids.length}</span>}
-        </div>
-      )}
+        </>}
+      </div>
 
       {showRules && <RulesDialog rules={game.rules} onClose={() => setShowRules(false)} />}
 
