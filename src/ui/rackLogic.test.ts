@@ -184,4 +184,14 @@ describe('discard hints', () => {
     expect(mates(T('red', 7, 10), hand).length).toBe(2) // red 5-6-7 and 7s
     expect(mates(T('yellow', 1, 11), hand)).toEqual([])
   })
+  it('re-lays a 2-row rack as 3 rows and back without losing tiles', () => {
+    const r = emptyRack(WIDE_COLS, 2)
+    r[0] = 1; r[5] = 2; r[WIDE_COLS + 3] = 3
+    const tall = reflowRack(r, WIDE_COLS, WIDE_COLS, 3)
+    expect(tall.length).toBe(WIDE_COLS * 3)
+    expect(tall.filter((x) => x !== null).sort()).toEqual([1, 2, 3])
+    const flat = reflowRack(tall, WIDE_COLS, WIDE_COLS, 2)
+    expect(flat.length).toBe(WIDE_COLS * 2)
+    expect(flat.filter((x) => x !== null).length).toBe(3)
+  })
 })
