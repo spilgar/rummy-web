@@ -535,15 +535,16 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
         <div className="log">{game.log.slice(-4).map((l, i) => <div key={i}>{tr(l)}</div>)}</div>
       </section>
 
-      {dragView && (
-        <div className={'drag-ghost' + (dragView.touch ? ' touch' : '')} style={{ transform: ghostTransform(ghostPos.x, ghostPos.y), '--gw': dragView.w + 'px', '--gh': dragView.h + 'px' } as React.CSSProperties}>
+      {/* Always mounted (hidden when idle) so its compositor layer exists before the first touch. */}
+      <div className={'drag-ghost' + (dragView?.touch ? ' touch' : '')} style={{ transform: ghostTransform(ghostPos.x, ghostPos.y), visibility: dragView ? 'visible' : 'hidden', '--gw': (dragView?.w ?? 0) + 'px', '--gh': (dragView?.h ?? 0) + 'px' } as React.CSSProperties}>
+        {dragView && <>
           {dragView.pile === 'stock' ? <span className="ghost-back" /> : dragView.ids.slice(0, 4).map((id) => {
             const t = tileMap.get(id) ?? game.discard.find((d) => d.id === id)
             return t ? <TileView key={id} tile={t} onClick={() => {}} /> : null
           })}
           {dragView.ids.length > 1 && <span className="ghost-count">{dragView.ids.length}</span>}
-        </div>
-      )}
+        </>}
+      </div>
 
       {showRules && <RulesDialog rules={game.rules} onClose={() => setShowRules(false)} />}
 

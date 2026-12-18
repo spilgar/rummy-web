@@ -3,8 +3,10 @@
 
 /** How far above a finger the dragged tile floats, so the finger never hides it. */
 export const TOUCH_LIFT = 26
-/** Fingers wobble more than mice: a press only becomes a drag after this many pixels; releasing before that is a tap. */
-export const threshold = (e: { pointerType: string }) => (e.pointerType === 'mouse' ? 4 : 8)
+/** Fingers wobble more than mice: the tile is picked up visibly after this many pixels, but it only counts as a drag once the finger passes TAP_RADIUS. */
+export const threshold = (e: { pointerType: string }) => (e.pointerType === 'mouse' ? 4 : 3)
+/** A press that never travels this far is a tap, however much it wobbled (the finger alone decides). */
+export const TAP_RADIUS = 10
 
 /** The nearest drop zone under a point. Zones carry data-drop="discard" | "meld:3" | "table". */
 export function dropTargetAt(x: number, y: number): string | null {
@@ -58,12 +60,14 @@ export function trackPointer(
   const pid = e.pointerId
   const capEl = e.currentTarget as Element | null
   try { if (pid !== undefined) capEl?.setPointerCapture?.(pid) } catch { /* element may be gone */ }
-  let x = sx, y = sy, moved = false, raf = 0
+  let x = sx, y = sy, moved = false, far = false, raf = 0
   const flush = () => { raf = 0; o.onMove(x, y) }
   const move = (ev: PointerEvent) => {
     if (pid !== undefined && ev.pointerId !== pid) return
     x = ev.clientX; y = ev.clientY
-    if (!moved && Math.hypot(x - sx, y - sy) < th) return
+    const dist = Math.hypot(x - sx, y - sy)
+    if (dist >= TAP_RADIUS) far = true
+    if (!moved && dist < th) return
     if (!moved) lockPage(true)
     moved = true
     if (!raf) raf = requestAnimationFrame(flush) // at most one update per frame
@@ -77,7 +81,7 @@ export function trackPointer(
     window.removeEventListener('orientationchange', abort)
     try { if (pid !== undefined) capEl?.releasePointerCapture?.(pid) } catch { /* already released */ }
     if (moved) lockPage(false)
-    o.onEnd(x, y, moved, cancelled)
+    o.onEnd(x, y, far, cancelled)
   }
   const up = (ev: PointerEvent) => { if (pid === undefined || ev.pointerId === pid) end(false) }
   const cancel = (ev: PointerEvent) => { if (pid === undefined || ev.pointerId === pid) end(true) }

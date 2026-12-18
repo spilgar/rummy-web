@@ -4,7 +4,7 @@ import { faceValue, tileLabel } from '../engine/tiles'
 import { tr } from '../i18n'
 import { type Rack as RackSlots, moveTile } from './rackLogic'
 import { TileView } from './TileView'
-import { TOUCH_LIFT, buzz, dropTargetAt, lockPage, moveGhost, overRack, threshold } from './drag'
+import { TAP_RADIUS, TOUCH_LIFT, buzz, dropTargetAt, lockPage, moveGhost, overRack, threshold } from './drag'
 
 interface Props {
   rack: RackSlots
@@ -135,6 +135,7 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
     let ex = sx + ox
     let ey = sy + oy // where the tile floats; this is the point that aims
     let moved = false
+    let far = false // the finger left the tap circle at some point: a real drag
     let over: number | null = null
     let target: string | null = null
 
@@ -144,6 +145,7 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
     const move = (ev: PointerEvent) => {
       if (ev.pointerId !== pid) return
       px = ev.clientX; py = ev.clientY
+      if (Math.hypot(px - sx, py - sy) >= TAP_RADIUS) far = true
       if (!moved && Math.hypot(px - sx, py - sy) < th) return
       if (!moved) { document.body.style.cursor = 'grabbing'; lockPage(true); buzz(10); measureSlots(); t0 = performance.now() }
       moved = true
@@ -179,9 +181,10 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
       document.body.style.cursor = ''
       if (moved) lockPage(false)
       latest.current.onDrag?.(null)
-      // Released before the finger left the threshold circle: a tap.
-      if (!moved) {
+      // The finger never left the tap circle: a tap, even if the tile had started to lift.
+      if (!far) {
         if (!cancelled && latest.current.canSelect) latest.current.onToggle(id)
+        setDrag(null)
         return
       }
       if (!cancelled) {
