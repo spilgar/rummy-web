@@ -2,9 +2,9 @@
 // Pointer events cover mouse, touch and pen with one code path.
 
 /** How far above a finger the dragged tile floats, so the finger never hides it. */
-export const TOUCH_LIFT = 46
-/** Fingers wobble more than mice: a press only becomes a drag after this many pixels. */
-export const threshold = (e: { pointerType: string }) => (e.pointerType === 'mouse' ? 4 : 2)
+export const TOUCH_LIFT = 26
+/** Fingers wobble more than mice: a press only becomes a drag after this many pixels; releasing before that is a tap. */
+export const threshold = (e: { pointerType: string }) => (e.pointerType === 'mouse' ? 4 : 8)
 
 /** The nearest drop zone under a point. Zones carry data-drop="discard" | "meld:3" | "table". */
 export function dropTargetAt(x: number, y: number): string | null {
@@ -47,16 +47,21 @@ export function lockPage(on: boolean) {
  * threshold; onEnd always runs exactly once (moved=false means it was a plain tap).
  */
 export function trackPointer(
-  e: { clientX: number; clientY: number; pointerType: string },
+  e: { clientX: number; clientY: number; pointerType: string; pointerId?: number; isPrimary?: boolean; currentTarget?: EventTarget | null },
   o: {
     onMove: (x: number, y: number) => void
     onEnd: (x: number, y: number, moved: boolean, cancelled: boolean) => void
   },
 ) {
+  if (e.isPrimary === false) return
   const sx = e.clientX, sy = e.clientY, th = threshold(e)
+  const pid = e.pointerId
+  const capEl = e.currentTarget as Element | null
+  try { if (pid !== undefined) capEl?.setPointerCapture?.(pid) } catch { /* element may be gone */ }
   let x = sx, y = sy, moved = false, raf = 0
   const flush = () => { raf = 0; o.onMove(x, y) }
   const move = (ev: PointerEvent) => {
+    if (pid !== undefined && ev.pointerId !== pid) return
     x = ev.clientX; y = ev.clientY
     if (!moved && Math.hypot(x - sx, y - sy) < th) return
     if (!moved) lockPage(true)
@@ -64,16 +69,22 @@ export function trackPointer(
     if (!raf) raf = requestAnimationFrame(flush) // at most one update per frame
   }
   const end = (cancelled: boolean) => {
-    if (raf) { cancelAnimationFrame(raf); raf = 0 }
+    if (raf) { cancelAnimationFrame(raf); raf = 0; if (moved && !cancelled) o.onMove(x, y) } // last position counts
     window.removeEventListener('pointermove', move)
     window.removeEventListener('pointerup', up)
     window.removeEventListener('pointercancel', cancel)
+    window.removeEventListener('resize', abort)
+    window.removeEventListener('orientationchange', abort)
+    try { if (pid !== undefined) capEl?.releasePointerCapture?.(pid) } catch { /* already released */ }
     if (moved) lockPage(false)
     o.onEnd(x, y, moved, cancelled)
   }
-  const up = () => end(false)
-  const cancel = () => end(true)
+  const up = (ev: PointerEvent) => { if (pid === undefined || ev.pointerId === pid) end(false) }
+  const cancel = (ev: PointerEvent) => { if (pid === undefined || ev.pointerId === pid) end(true) }
+  const abort = () => end(true) // the layout changed under the finger
   window.addEventListener('pointermove', move)
   window.addEventListener('pointerup', up)
   window.addEventListener('pointercancel', cancel)
+  window.addEventListener('resize', abort)
+  window.addEventListener('orientationchange', abort)
 }

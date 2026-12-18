@@ -100,18 +100,24 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
     return bestD <= cacheScroll.current.w * 1.6 ? best : null
   }
 
-  const autoScroll = (x: number) => {
+  /** Scroll the board while the finger sits near an edge. Returns true while it is still scrolling. */
+  const autoScroll = (x: number): boolean => {
     const board = boardRef.current
-    if (!board) return
+    if (!board) return false
     const r = board.getBoundingClientRect()
+    const before = board.scrollLeft
     if (x < r.left + 36) board.scrollLeft -= 14
     else if (x > r.right - 36) board.scrollLeft += 14
+    return board.scrollLeft !== before
   }
 
   /** Start dragging the tile in slot `from`. A press without movement selects it instead. */
   const begin = (e: ReactPointerEvent, id: number, from: number) => {
-    if (e.button !== 0) return
+    if (e.button !== 0 || !e.isPrimary) return
     e.preventDefault() // no text selection or callout while dragging
+    const pid = e.pointerId
+    const capEl = e.currentTarget as HTMLElement
+    try { capEl.setPointerCapture(pid) } catch { /* not capturable */ }
     const touch = e.pointerType !== 'mouse'
     const box = (e.currentTarget as HTMLElement).getBoundingClientRect() // the ghost matches the tile's size
     const lift = touch ? TOUCH_LIFT : 0
@@ -132,11 +138,11 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
     let over: number | null = null
     let target: string | null = null
 
-    const tDown = performance.now()
     let raf = 0
     let px = sx
     let py = sy
     const move = (ev: PointerEvent) => {
+      if (ev.pointerId !== pid) return
       px = ev.clientX; py = ev.clientY
       if (!moved && Math.hypot(px - sx, py - sy) < th) return
       if (!moved) { document.body.style.cursor = 'grabbing'; lockPage(true); buzz(10); measureSlots(); t0 = performance.now() }
@@ -150,8 +156,8 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
       raf = 0
       ey = py + oy - curLift()
       moveGhost(ex, ey)
-      if (performance.now() - t0 < 120) raf = requestAnimationFrame(work)
-      autoScroll(ex)
+      const scrolling = autoScroll(ex)
+      if (scrolling || performance.now() - t0 < 120) raf = requestAnimationFrame(work)
       const inRack = overRack(ex, ey, 6)
       const nextOver = inRack ? nearestSlot(ex, ey) : null
       const nextTarget = inRack ? null : dropTargetAt(ex, ey)
@@ -163,17 +169,19 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
     }
     const finish = (cancelled: boolean) => {
       if (raf) { cancelAnimationFrame(raf); raf = 0 }
+      if (moved && !cancelled) { ey = py + oy - curLift(); work(); if (raf) { cancelAnimationFrame(raf); raf = 0 } } // settle on the final position
       window.removeEventListener('pointermove', move)
       window.removeEventListener('pointerup', up)
       window.removeEventListener('pointercancel', cancel)
+      window.removeEventListener('resize', abort)
+      window.removeEventListener('orientationchange', abort)
+      try { capEl.releasePointerCapture(pid) } catch { /* already released */ }
       document.body.style.cursor = ''
       if (moved) lockPage(false)
       latest.current.onDrag?.(null)
-      // A press that wiggled a little, was quick and ended on its own slot is still a tap.
-      const wobble = moved && !cancelled && performance.now() - tDown < 350 && Math.hypot(px - sx, py - sy) < 14 && (over === null || over === from) && !target
-      if (!moved || wobble) {
+      // Released before the finger left the threshold circle: a tap.
+      if (!moved) {
         if (!cancelled && latest.current.canSelect) latest.current.onToggle(id)
-        setDrag(null)
         return
       }
       if (!cancelled) {
@@ -187,8 +195,11 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
       }
       setDrag(null)
     }
-    const up = () => finish(false)
-    const cancel = () => finish(true)
+    const up = (ev: PointerEvent) => { if (ev.pointerId === pid) finish(false) }
+    const cancel = (ev: PointerEvent) => { if (ev.pointerId === pid) finish(true) }
+    const abort = () => finish(true) // the layout changed under the finger
+    window.addEventListener('resize', abort)
+    window.addEventListener('orientationchange', abort)
     window.addEventListener('pointermove', move)
     window.addEventListener('pointerup', up)
     window.addEventListener('pointercancel', cancel)
