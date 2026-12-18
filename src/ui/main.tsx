@@ -6,6 +6,10 @@ import { newCode, serverUrl } from '../online/useRoom'
 import { useLang } from '../i18n'
 import './rummy45.css'
 
+const THEMES = ['dusk', 'slate', 'moss', 'graphite', 'felt']
+const themeParam = new URLSearchParams(location.search).get('theme')
+if (themeParam && THEMES.includes(themeParam)) document.documentElement.dataset.theme = themeParam
+
 const roomFromHash = () => location.hash.match(/room=([A-Z0-9]{4,8})/i)?.[1].toUpperCase() ?? null
 
 function Root() {
