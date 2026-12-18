@@ -3,8 +3,8 @@
 // evicted between messages, so all state is persisted to storage.
 
 import { DurableObject } from 'cloudflare:workers'
-import { Room, newRoom, type RoomData } from '../../src/rummy45/online/room'
-import type { ClientMsg } from '../../src/rummy45/online/protocol'
+import { Room, newRoom, type RoomData } from '../../src/online/room'
+import type { ClientMsg } from '../../src/online/protocol'
 
 const BOT_DELAY_MS = 900
 

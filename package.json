@@ -1,5 +1,5 @@
 {
-  "name": "web3d-starter",
+  "name": "rummy-web",
   "private": true,
   "version": "0.1.0",
   "type": "module",
@@ -10,17 +10,13 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@react-three/drei": "^10.7.9",
-    "@react-three/fiber": "^9.8.2",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "three": "^0.187.0"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@types/node": "^26.0.0",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.1",
     "typescript": "^7.1.2",
     "vite": "^8.4.4",

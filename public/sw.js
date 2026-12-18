@@ -2,7 +2,7 @@
 // Pages: network first (to pick up updates), falling back to the cache.
 // Everything else (hashed JS/CSS, icons): cache first, filled as it is used.
 const CACHE = 'rummy45-v1'
-// Works under any base path (e.g. /web3d-starter/ on GitHub Pages): the scope is the folder of this file.
+// Works under any base path (e.g. /rummy-web/ on GitHub Pages): the scope is the folder of this file.
 const SHELL = self.registration.scope
 
 self.addEventListener('install', () => self.skipWaiting())

@@ -1,4 +1,0 @@
-html, body, #root { margin: 0; height: 100%; background: #101014; color: #eee; font-family: system-ui, sans-serif; }
-canvas { display: block; }
-.hud { position: fixed; top: 12px; left: 12px; font-size: 13px; opacity: 0.8; pointer-events: none; }
-.hud a { pointer-events: auto; color: #9cf; }

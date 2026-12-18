@@ -2,21 +2,19 @@
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Web 3D starter</title>
-    <style>
-      body { font-family: system-ui, sans-serif; background: #101014; color: #eee; max-width: 640px; margin: 64px auto; line-height: 1.5; padding: 0 16px; }
-      a { color: #9cf; }
-    </style>
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+    <meta name="theme-color" content="#0e3b2e" />
+    <link rel="manifest" href="%BASE_URL%manifest.webmanifest" />
+    <link rel="icon" type="image/png" href="%BASE_URL%icon-192.png" />
+    <link rel="apple-touch-icon" href="%BASE_URL%icon-180.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="Rummy 45" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <title>Rummy 45</title>
   </head>
   <body>
-    <h1>Web 3D starter</h1>
-    <p>The same scene, built two ways. Open both and compare the code side by side.</p>
-    <ul>
-      <li><a href="./vanilla/">Plain Three.js</a> (<code>src/vanilla/main.ts</code>): every object created and wired by hand.</li>
-      <li><a href="./r3f/">React Three Fiber</a> (<code>src/r3f/</code>): the same objects, declared as React components.</li>
-      <li><a href="./rummy45/">Rummy 45</a> (<code>src/rummy45/</code>): a playable tile game. Pure TypeScript rules engine, bot, and a 2D React table. 3D comes later.</li>
-    </ul>
-    <p>Both read their settings from <code>src/shared/config.ts</code>. Change a value there and watch both pages update.</p>
+    <div id="root"></div>
+    <script type="module" src="/src/ui/main.tsx"></script>
   </body>
 </html>
