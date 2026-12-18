@@ -8,7 +8,7 @@ import { TileView } from './TileView'
 import { RackBoard } from './Rack'
 import { TOUCH_LIFT, buzz, ghostPos, ghostTransform, moveGhost, overRack, trackPointer } from './drag'
 import { COLS, ROWS, TALL_ROWS, WIDE_COLS, type Rack, autoSort, emptyRack, groupsOf, reflowRack, syncRack } from './rackLogic'
-import { RulesDialog, FirstRunTip } from './RulesDialog'
+import { RulesDialog } from './RulesDialog'
 import { Confetti } from './Confetti'
 import { sfx, soundOn, setSoundOn } from './sound'
 import { t, tr, YOU, useLang } from '../i18n'
@@ -130,8 +130,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   const [confirmNew, setConfirmNew] = useState(false)
   const [showRules, setShowRules] = useState(false)
   const [showMenu, setShowMenu] = useState(false)
-  const [sortMode, setSortMode] = useState<'runs' | 'sets'>('sets')
-  const [showLog, setShowLog] = useState(false)
+    const [showLog, setShowLog] = useState(false)
   const [showDiscards, setShowDiscards] = useState(false)
   const [pickIdx, setPickIdx] = useState<number | null>(null) // discard picked in the Discards sheet
   const [sound, setSound] = useState(soundOn)
@@ -422,7 +421,6 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
       {game.rules.openingNeedsRun && <span className={'run' + (hasRun ? ' ok' : '')}>{hasRun ? '✓' : '✗'} {t('meter.run')}</span>}
     </div>
   ) : null
-  const sortBtn = <button onClick={() => { const m = sortMode === 'runs' ? 'sets' : 'runs'; setSortMode(m); setRack(autoSort(me.hand, m, cols, rows)) }} title={t('sortTitle')}>⇅ {t('sort')}</button>
 
   const status = game.phase === 'roundOver' ? t('st.over')
     : !myTurn ? ''
@@ -464,7 +462,6 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
       <div className="toast-slot">{fresh && fresh.who !== HUMAN && <div key={fresh.n} className="toast">{tr(fresh.text)}</div>}</div>
 
       <div className="middle-wrap">
-      <FirstRunTip rules={game.rules} onRules={() => setShowRules(true)} />
       <section className={'middle' + dropState('table')} data-drop="table">
         <div className="piles" ref={pilesRef}>
           <button
@@ -522,20 +519,13 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
       {/* Landscape has no status row: refusals and Undo float over the table instead. */}
       {error && <div className="err-float">{tr(error)}</div>}
       {myTurn && undoStack.length > 0 && <button className="undo-float" onClick={undo}>{t('undo')}</button>}
-      <div className="sort-float">
-        {meter}
-        {sortBtn}
-      </div>
+      <div className="sort-float">{meter}</div>
       </div>
 
       <section className="mine">
         <div className="mine-meter">{meter}</div>
         <div className="status">
           <span className={'status-text' + (error ? ' error' : '')}>{error ? tr(error) : status}</span>
-          <span className="sorts">
-            {myTurn && undoStack.length > 0 && <button className="undo" onClick={undo} title={t('undoTitle')}>{t('undo')}</button>}
-            {sortBtn}
-          </span>
         </div>
         <div className={'rack-zone' + (dragView?.pile && dragView.target === 'rack' ? ' drop-ok' : dragView?.pile ? ' drop-cand' : '')}>
         <RackBoard

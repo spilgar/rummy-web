@@ -468,3 +468,7 @@ header .target { font-size: 13px; }
   .sort-float .open-meter { width: 100%; }
   .tip { bottom: 64px; }
 }
+
+/* No buttons above the rack: Undo floats on the table in every layout; the meter rides the table in landscape only. */
+.middle-wrap > .undo-float { display: block; right: 10px; bottom: 10px; }
+.status:has(.status-text:empty) { display: none; }
