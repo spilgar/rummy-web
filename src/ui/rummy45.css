@@ -438,3 +438,9 @@ button.primary { border-radius: 999px; box-shadow: 0 4px 14px color-mix(in srgb,
 .tile.joker .stands, .tile.joker .num { color: #4b1478; }
 .tile.joker .stands { font-size: 10px; font-weight: 700; opacity: 1; }
 .meld .owner, .meld > .muted { font-size: 11px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; opacity: .6; }
+
+/* Leftovers: no duplicate line while the opponent toast shows the same action; keep the hint off the melds on short landscape screens. */
+@media (max-width: 640px) { .table:has(.toast) .log { visibility: hidden; } }
+@media (orientation: landscape) and (max-height: 520px) { .middle-wrap:has(.meld) .tip { display: none; } }
+.tile.joker.has-stands .stands { font-size: 10px; line-height: 1; bottom: 3px; letter-spacing: -0.02em; }
+.tile.joker.has-stands .num { font-size: 13px; margin-top: -14px; }
