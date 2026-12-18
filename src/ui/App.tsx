@@ -61,7 +61,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   useLang() // re-render when the language changes
   const HUMAN = online ? online.seat : 0
   const [saved] = useState(() => (online ? null : loadSave())) // an online game is never restored from a local save
-  // Landscape/desktop: 2 rows of 14. Portrait: 3 rows of 12; tile size scales with the screen.
+  // Landscape/desktop: 2 rows of 14. Portrait: 3 rows of 10; tile size scales with the screen.
   const [wide, setWide] = useState(() => matchMedia(LANDSCAPE_Q).matches)
   const cols = wide ? WIDE_COLS : COLS
   const rows = wide ? ROWS : TALL_ROWS

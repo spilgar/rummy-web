@@ -5,10 +5,10 @@
 import { COLORS, type Tile, isJoker } from '../engine/tiles'
 
 /**
- * Landscape and desktop: 2 rows of 14 slots. A phone in portrait: 3 rows of 12 (wider tiles than 14,
- * and 36 slots leave plenty of room for gaps between the groups of a 15-tile hand).
+ * Landscape and desktop: 2 rows of 14 slots. A phone in portrait: 3 rows of 10 (wider tiles than 14,
+ * and 30 slots leave plenty of room for gaps between the groups of a 15-tile hand).
  */
-export const COLS = 12
+export const COLS = 10
 export const WIDE_COLS = 14
 export const ROWS = 2
 export const TALL_ROWS = 3
