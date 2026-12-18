@@ -37,11 +37,11 @@ export function dropTargetAt(x: number, y: number): string | null {
 }
 
 /** Is the point on (or just above) the rack? Used to drop a drawn tile or a taken discard. */
-export function overRack(x: number, y: number, margin = 30): boolean {
+export function overRack(x: number, y: number, margin = 30, topMargin = margin): boolean {
   if (!rackBox) cacheZones()
   const r = rackBox
   if (!r) return false
-  return x >= r.l - margin && x <= r.r + margin && y >= r.t - margin && y <= r.b + margin
+  return x >= r.l - margin && x <= r.r + margin && y >= r.t - topMargin && y <= r.b + margin
 }
 
 /** A short buzz where the browser supports it (Android; iOS Safari has no vibration API). */

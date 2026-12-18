@@ -160,7 +160,8 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
       moveGhost(ex, ey)
       const scrolling = autoScroll(ex)
       if (scrolling || performance.now() - t0 < 120) raf = requestAnimationFrame(work)
-      const inRack = overRack(ex, ey, 6)
+      // A generous strip above the rack counts as the rack, so a slightly high release while rearranging never discards.
+      const inRack = overRack(ex, ey, 6, 64)
       const nextOver = inRack ? nearestSlot(ex, ey) : null
       const nextTarget = inRack ? null : dropTargetAt(ex, ey)
       if (nextOver !== over || nextTarget !== target) buzz(4)
