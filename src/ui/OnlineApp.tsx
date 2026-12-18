@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useRoom } from '../online/useRoom'
 import { App } from './App'
 import { LangPicker } from './LangPicker'
+import { ThemePicker } from './ThemePicker'
 import { t, tr, useLang } from '../i18n'
 
 const NAME_KEY = 'rummy45:name'
@@ -15,6 +16,7 @@ export function OnlineApp({ code, leave }: { code: string; leave: () => void }) 
       <div className="setup">
         <h1>{t('on.title')}</h1>
         <LangPicker />
+        <ThemePicker />
         <p>{t('on.room')} <b>{code}</b>. {t('on.askName')}</p>
         <label>{t('on.yourName')}<input value={name} maxLength={16} autoFocus onChange={(e) => setName(e.target.value)} /></label>
         <button className="primary" disabled={!name.trim()} onClick={() => { localStorage.setItem(NAME_KEY, name.trim()); setReady(true) }}>{t('on.join')}</button>
@@ -61,6 +63,7 @@ function Room({ code, name, leave }: { code: string; name: string; leave: () => 
       {banner}
       <h1>{t('on.lobbyTitle')}</h1>
       <LangPicker />
+      <ThemePicker />
       <p>{t('on.room')} <b>{code}</b>. {t('on.sendLink')}</p>
       <button className="primary" onClick={share}>{copied ? t('on.copied') : t('on.share')}</button>
       <ul className="lobby">
