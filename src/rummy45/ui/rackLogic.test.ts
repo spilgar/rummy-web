@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Tile } from '../engine/tiles'
-import { COLS, autoSort, emptyRack, groupsOf, moveTile, syncRack } from './rackLogic'
+import { COLS, WIDE_COLS, reflowRack, autoSort, emptyRack, groupsOf, moveTile, syncRack } from './rackLogic'
 
 const tile = (id: number, color: Tile['color'], num: number | null): Tile => ({ id, color, num })
 
@@ -60,6 +60,16 @@ describe('moveTile', () => {
     expect(next[3]).toBe(99)
     expect(next[COLS]).toBe(4)
   })
+  it('never glues a loose tile to a run of the same colour', () => {
+    const h = [tile(1, 'red', 6), ...[9, 10, 11, 12, 13].map((n, i) => tile(10 + i, 'red', n)), tile(20, 'red', 9)]
+    const gs = groupsOf(autoSort(h, 'runs')).map((g) => g.ids)
+    expect(gs).toContainEqual([10, 11, 12, 13, 14]) // the run stands alone
+    expect(gs.flat().sort((a, b) => a - b)).toEqual([1, 10, 11, 12, 13, 14, 20])
+  })
+  it('puts 12-13-1 in one chain', () => {
+    const h = [tile(1, 'blue', 12), tile(2, 'blue', 13), tile(3, 'blue', 1)]
+    expect(groupsOf(autoSort(h, 'runs')).map((g) => g.ids)).toEqual([[1, 2, 3]])
+  })
   it('keeps every tile exactly once', () => {
     const r = rackOf([1, 2, 3, 4, 5, 6])
     const next = moveTile(r, 5, 0)
@@ -109,6 +119,26 @@ describe('autoSort', () => {
   it('keeps pairs of the same number apart for sets', () => {
     const gs = groupsOf(autoSort(hand, 'sets'))
     expect(gs.map((g) => g.ids)).toEqual([[3, 6], [1, 4], [2, 5]])
+  })
+  it('reflows a rack between 12 and 14 columns without losing tiles', () => {
+    const r = emptyRack(14)
+    r[0] = 1; r[13] = 2; r[14] = 3; r[27] = 4
+    const narrow = reflowRack(r, WIDE_COLS, COLS)
+    expect(narrow).toHaveLength(24)
+    expect(narrow.filter((x) => x !== null).sort()).toEqual([1, 2, 3, 4])
+    expect(narrow[0]).toBe(1)
+    expect(narrow[12]).toBe(3)
+    const wide = reflowRack(narrow, COLS, WIDE_COLS)
+    expect(wide).toHaveLength(28)
+    expect(wide.filter((x) => x !== null).sort()).toEqual([1, 2, 3, 4])
+  })
+  it('reflows a rack that grew past two rows without losing tiles', () => {
+    const r = emptyRack(12)
+    for (let i = 0; i < 26; i++) r[i] = i // 26 tiles: two full rows plus two extra slots
+    const wide = reflowRack(r, COLS, WIDE_COLS)
+    expect(wide.filter((x) => x !== null).sort((a, b) => a! - b!)).toEqual(Array.from({ length: 26 }, (_, i) => i))
+    const back = reflowRack(wide, WIDE_COLS, COLS)
+    expect(back.filter((x) => x !== null)).toHaveLength(26)
   })
   it('keeps every tile exactly once', () => {
     const r = autoSort(hand, 'runs').filter((x) => x !== null)

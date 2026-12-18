@@ -9,6 +9,8 @@ import { COLORS, type Tile, isJoker } from '../engine/tiles'
  * A hand is at most 15 tiles, so 24 slots leave room for the gaps between groups.
  */
 export const COLS = 12
+/** Landscape phones have room for more slots per row: spare slots make room for gaps between groups. */
+export const WIDE_COLS = 14
 export const ROWS = 2
 
 /** Tile ids by slot, or null for an empty slot. Slot i sits in row floor(i / COLS). */
@@ -21,6 +23,28 @@ export const emptyRack = (cols = COLS): Rack => Array<number | null>(cols * ROWS
  * go to the first free slot after the last tile (or any free slot if that is full).
  * Tiles already on the rack never move.
  */
+/** Re-lay a rack with a different number of columns, row by row. Tiles that no longer fit in their row move to the nearest free slot. */
+export function reflowRack(rack: Rack, fromCols: number, toCols: number): Rack {
+  if (fromCols === toCols) return rack
+  const rows = Math.ceil(rack.length / fromCols) // a hand bigger than the board adds slots at the end
+  const next = emptyRack(toCols)
+  const spill: number[] = []
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < fromCols; c++) {
+      const id = rack[r * fromCols + c] ?? null
+      if (id === null) continue
+      if (c < toCols) next[r * toCols + c] = id
+      else spill.push(id)
+    }
+  }
+  for (const id of spill) {
+    const slot = next.indexOf(null)
+    if (slot < 0) next.push(id)
+    else next[slot] = id
+  }
+  return next
+}
+
 export function syncRack(rack: Rack, handIds: number[]): Rack {
   const inHand = new Set(handIds)
   const next = rack.map((id) => (id !== null && inHand.has(id) ? id : null))
@@ -124,6 +148,36 @@ export function autoSort(tiles: Tile[], mode: SortMode, cols = COLS): Rack {
     if (last && familyOf(last[0]) === familyOf(t)) last.push(t)
     else families.push([t])
   }
+  // Split each family into chains that could stand alone as a group, so a loose tile never ends up
+  // glued to a run (which would make the whole neighbourhood an invalid group): a colour becomes
+  // runs of consecutive numbers, a number becomes distinct colours; duplicates go in a chain of their own.
+  const splitFamily = (fam: Tile[]): Tile[][] => {
+    if (isJoker(fam[0])) return [fam]
+    const uniq: Tile[] = []
+    const extras: Tile[] = []
+    for (const t of fam) {
+      const dup = mode === 'runs' ? uniq.some((u) => u.num === t.num) : uniq.some((u) => u.color === t.color)
+      ;(dup ? extras : uniq).push(t)
+    }
+    const out: Tile[][] = []
+    if (mode === 'runs') {
+      for (const t of uniq) {
+        const last = out.at(-1)
+        if (last && last.at(-1)!.num === t.num! - 1) last.push(t)
+        else out.push([t])
+      }
+      // An ace can also sit after the king: 12-13-1.
+      const first = out[0], last = out.at(-1)!
+      if (out.length > 1 && first.length === 1 && first[0].num === 1 && last.length >= 2 && last.at(-1)!.num === 13) {
+        out.shift()
+        last.push(first[0])
+      }
+    } else out.push(uniq)
+    if (extras.length) out.push(extras)
+    return out
+  }
+  const chains = families.flatMap((fam, fi) => splitFamily(fam).map((c) => ({ tiles: c, fi, famSize: fam.length })))
+
   // Try the roomiest layout first and fall back to denser ones until everything fits in two rows.
   // A run needs 3 tiles of a colour; a set needs 2 of a number plus one more to come.
   const attempts = [
@@ -135,17 +189,20 @@ export function autoSort(tiles: Tile[], mode: SortMode, cols = COLS): Rack {
   const layout = (minGroup: number, pad: boolean): Rack | null => {
     const rack = emptyRack(cols)
     const big = (f: Tile[]) => f.length >= minGroup
+    type Chain = (typeof chains)[number]
+    // A gap separates families that could form a group, and chains inside a family when one is a real run/set.
+    const gapBetween = (a: Chain, b: Chain) => (a.fi === b.fi ? big(a.tiles) || big(b.tiles) : a.famSize >= minGroup || b.famSize >= minGroup)
     let pos = 0
-    for (let i = 0; i < families.length; i++) {
-      const fam = families[i]
+    for (let i = 0; i < chains.length; i++) {
+      const fam = chains[i].tiles
       const col = pos % cols
       if (pad && big(fam) && col > 0 && col + fam.length > cols) pos += cols - col
       for (const t of fam) {
         if (pos >= rack.length) return null
         rack[pos++] = t.id
       }
-      const next = families[i + 1]
-      if (next && (big(fam) || big(next))) pos++ // gap
+      const next = chains[i + 1]
+      if (next && gapBetween(chains[i], next)) pos++ // gap
     }
     return rack
   }

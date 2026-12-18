@@ -6,19 +6,40 @@ import { isJoker } from '../engine/tiles'
 import { TileView } from './TileView'
 import { RackBoard } from './Rack'
 import { TOUCH_LIFT, buzz, overRack, trackPointer } from './drag'
-import { COLS, type Rack, autoSort, emptyRack, groupsOf, syncRack } from './rackLogic'
+import { COLS, WIDE_COLS, type Rack, autoSort, emptyRack, groupsOf, reflowRack, syncRack } from './rackLogic'
+
+const LANDSCAPE_Q = '(orientation: landscape) and (max-height: 520px)'
 
 const HUMAN = 0
+const SAVE_KEY = 'rummy45:save:v1'
+interface Saved { v: 1; game: GameState | null; rules: RuleConfig; botCount: number; target: number; level: BotLevel; history: number[][]; rack: Rack; cols?: number }
+/** The game in progress survives a reload or iOS dropping the tab. A ?seed= link always starts fresh. */
+function loadSave(): Saved | null {
+  try {
+    if (new URLSearchParams(location.search).has('seed')) return null
+    const s = JSON.parse(localStorage.getItem(SAVE_KEY) ?? 'null') as Saved | null
+    return s && s.v === 1 && (s.game === null || Array.isArray(s.game.players)) ? s : null
+  } catch { return null }
+}
+
 export function App() {
-  const cols = COLS // 12 slots per row on every screen; tile size scales with the width
-  const [rules, setRules] = useState<RuleConfig>(DEFAULT_RULES)
-  const [botCount, setBotCount] = useState(1)
-  const [target, setTarget] = useState(200) // play to this many points; 0 = a single round
+  const [saved] = useState(loadSave)
+  // 12 slots per row, 14 on landscape phones (spare slots for gaps); tile size scales with the screen.
+  const [wide, setWide] = useState(() => matchMedia(LANDSCAPE_Q).matches)
+  const cols = wide ? WIDE_COLS : COLS
+  const [rules, setRules] = useState<RuleConfig>(saved?.rules ?? DEFAULT_RULES)
+  const [botCount, setBotCount] = useState(saved?.botCount ?? 1)
+  const [target, setTarget] = useState(saved?.target ?? 200) // play to this many points; 0 = a single round
   // Points per finished round, one row per round, for the scoreboard.
-  const [history, setHistory] = useState<number[][]>([])
-  const [level, setLevel] = useState<BotLevel>('normal')
-  const [game, setGame] = useState<GameState | null>(null)
-  const [rack, setRack] = useState<Rack>(() => emptyRack(cols)) // where the player has put each tile
+  const [history, setHistory] = useState<number[][]>(saved?.history ?? [])
+  const [level, setLevel] = useState<BotLevel>(saved?.level ?? 'normal')
+  const [game, setGame] = useState<GameState | null>(saved?.game ?? null)
+  const [rack, setRack] = useState<Rack>(() => {
+    // A saved rack is re-laid for today's column count. Saves from older builds did not record it
+    // (and could be scrambled by a rotation bug), so those start from a fresh layout instead.
+    const r = saved?.rack
+    return r && saved?.cols && r.length >= saved.cols * 2 ? reflowRack(r, saved.cols, cols) : emptyRack(cols)
+  }) // where the player has put each tile
   const [selected, setSelected] = useState<number[]>([])
   const [error, setError] = useState('')
   const botRun = useRef(0)
@@ -28,13 +49,51 @@ export function App() {
   // A tile (or pile) being dragged, for the floating ghost and the highlighted drop zones.
   const [dragView, setDragView] = useState<{ ids: number[]; x: number; y: number; w: number; h: number; touch: boolean; target: string | null; pile?: 'stock' | 'discard' } | null>(null)
   const justDragged = useRef(false)
+  const prevCols = useRef(cols)
+  const pilesRef = useRef<HTMLDivElement>(null)
+  const discardCount = game?.discard.length ?? 0
+  // Keep the newest discard in view when the pile is taller than the table.
+  useEffect(() => {
+    const el = pilesRef.current
+    if (el) el.scrollTop = el.scrollHeight
+  }, [discardCount, wide, !!game])
+  // The rack can still be growing (3rd row) after the pile scrolled: follow any size change.
+  useEffect(() => {
+    const el = pilesRef.current
+    if (!el || typeof ResizeObserver === 'undefined') return
+    const ro = new ResizeObserver(() => { el.scrollTop = el.scrollHeight })
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [wide, !!game])
+  const [layoutCols, setLayoutCols] = useState(cols) // the column count the rack is currently laid out for (saved with it)
+  useEffect(() => {
+    const mq = matchMedia(LANDSCAPE_Q)
+    const on = () => setWide(mq.matches)
+    mq.addEventListener('change', on)
+    return () => mq.removeEventListener('change', on)
+  }, [])
+  // Rotating the phone re-lays the rack for the new column count.
+  useEffect(() => {
+    const from = prevCols.current // read before updating: the setRack callback runs later
+    prevCols.current = cols
+    if (from !== cols) { setRack((r) => reflowRack(r, from, cols)); setLayoutCols(cols) }
+  }, [cols])
+  const [confirmNew, setConfirmNew] = useState(false)
+
+  useEffect(() => {
+    try {
+      if (game) localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, game, rules, botCount, target, level, history, rack, cols: layoutCols } satisfies Saved))
+      else localStorage.removeItem(SAVE_KEY)
+    } catch { /* private mode or full: just don't save */ }
+  }, [game, rules, botCount, target, level, history, rack, layoutCols])
+  const leaveGame = () => { botRun.current++; setConfirmNew(false); setUndoStack([]); setGame(null) }
   const [fresh, setFresh] = useState<{ ids: number[]; text: string; who: number; n: number } | null>(null)
 
   const start = () => {
     const names = [{ name: 'You', isBot: new URLSearchParams(location.search).has('auto') /* ?auto: watch bots play */ }, ...Array.from({ length: botCount }, (_, i) => ({ name: `Bot ${i + 1}`, isBot: true }))]
     const seedParam = new URLSearchParams(location.search).get('seed') // ?seed=123 replays a deal
     setGame(newGame(names, seedParam ? +seedParam : Math.floor(Math.random() * 1e9), rules))
-    setSelected([]); setRack(emptyRack()); setError(''); setUndoStack([]); setFresh(null); setHistory([])
+    setSelected([]); setRack(emptyRack(cols)); setError(''); setUndoStack([]); setFresh(null); setHistory([])
   }
 
   // The rack always matches the hand: new tiles land after the last one, tiles you placed stay put.
@@ -108,7 +167,7 @@ export function App() {
     return (
       <div className="setup">
         <h1>Rummy 45</h1>
-        <p>Romanian tile rummy. Open with 45 points and a run, then meld, extend, swap jokers and close.</p>
+        <p className="intro">Romanian tile rummy. Open with 45 points and a run, then meld, extend, swap jokers and close.</p>
         <label>Opponents
           <select value={botCount} onChange={(e) => setBotCount(+e.target.value)}>
             <option value={1}>1 bot</option><option value={2}>2 bots</option><option value={3}>3 bots</option>
@@ -132,7 +191,7 @@ export function App() {
         </label>
         <label>Taking from the discard
           <select value={rules.takeDiscard} onChange={(e) => setRules({ ...rules, takeDiscard: e.target.value as RuleConfig['takeDiscard'] })}>
-            <option value="meld">Last one anytime, any after opening; must meld it</option>
+            <option value="meld">House rule: must meld it</option>
             <option value="opened">Only after you have opened</option>
             <option value="always">Anyone, no strings attached</option>
           </select>
@@ -264,7 +323,7 @@ export function App() {
     : owedDiscard ? 'You took the discard: use the highlighted tile in a meld, then discard.'
     : me.opened ? 'Meld, add, then discard.'
     : canOpen ? 'You can open!'
-    : `Open: ${game.rules.openingPoints} points${game.rules.openingNeedsRun ? ' and a run' : ''} (${openTotal} so far).`
+    : `Open: ${game.rules.openingPoints} pts${game.rules.openingNeedsRun ? ' + a run' : ''} · you have ${openTotal}`
 
   return (
     <div className="table">
@@ -273,17 +332,17 @@ export function App() {
         <span className="trump">Trump: <TileView tile={game.trump} small /></span>
         {game.double && <span className="badge">Double round</span>}
         {game.phase !== 'roundOver' && (
-          <span className={'turn-chip' + (myTurn ? ' mine' : '')}>{myTurn ? 'Your turn' : `${game.players[game.current].name}…`}</span>
+          <span className={'turn-chip' + (myTurn ? ' yours' : '')}>{myTurn ? 'Your turn' : `${game.players[game.current].name}…`}</span>
         )}
-        <button onClick={() => { botRun.current++; setGame(null) }}>New game</button>
+        <button onClick={() => (game.phase === 'roundOver' ? leaveGame() : setConfirmNew(true))}>New game</button>
       </header>
 
       <section className="opponents">
-        {game.players.map((p, i) => i === HUMAN ? null : (
-          <div key={i} className={'opp' + (game.current === i && game.phase !== 'roundOver' ? ' active' : '')}>
+        {game.players.map((p, i) => (
+          <div key={i} className={'opp' + (i === HUMAN ? ' me' : '') + (game.current === i && game.phase !== 'roundOver' ? ' active' : '')}>
             <div><strong>{p.name}</strong> {p.opened && <span className="badge">opened</span>}</div>
-            <div className="backs">{p.hand.map((t) => <span key={t.id} className="back" />)}</div>
-            <div className="muted">{p.hand.length} tiles · {p.total} pts</div>
+            {i !== HUMAN && <div className="backs">{p.hand.map((t) => <span key={t.id} className="back" />)}</div>}
+            <div className="muted">{p.hand.length}<span className="tw"> tiles</span> · <b>{p.total}</b><span className="tw"> pts</span></div>
           </div>
         ))}
       </section>
@@ -292,7 +351,7 @@ export function App() {
 
       <div className="middle-wrap">
       <section className={'middle' + dropState('table')} data-drop="table">
-        <div className="piles">
+        <div className="piles" ref={pilesRef}>
           <button
             className="pile stock"
             disabled={!canDraw || !game.stock.length}
@@ -327,25 +386,30 @@ export function App() {
           {game.melds.length === 0 && <div className="muted">No melds on the table yet.</div>}
           {game.melds.map((m) => {
             const hasJoker = m.slots.some((s) => isJoker(s.tile))
-            const canSwap = canAct && me.opened && selected.length === 1 && hasJoker
+            const canSwap = canAct && me.opened && selected.length === 1 && hasJoker && applyMove(game, HUMAN, { type: 'swapJoker', meldId: m.id, tile: selected[0] }).ok
+            const canAdd = canAct && me.opened && selected.length > 0
             return (
-              <div key={m.id} className={'meld' + dropState(`meld:${m.id}`)} data-drop={`meld:${m.id}`}>
+              <div key={m.id} className={'meld' + (canAdd ? ' can-add' : '') + dropState(`meld:${m.id}`)} data-drop={`meld:${m.id}`} onClick={canAdd ? () => add(m.id) : undefined}>
+                <div className="meld-owner">{game.players[m.owner].name}</div>
                 <div className="meld-tiles">
                   {m.slots.map((s) => (
                     <TileView key={s.tile.id} tile={s.tile} small fresh={isFresh(s.tile.id)} standsFor={isJoker(s.tile) ? `${s.color} ${s.num === 14 ? 1 : s.num}` : undefined} />
                   ))}
                 </div>
-                <div className="meld-actions">
-                  <span className="muted">{game.players[m.owner].name}</span>
-                  <button disabled={!canAct || !me.opened || !selected.length} onClick={() => add(m.id)}>Add</button>
-                  {hasJoker && <button disabled={!canSwap} onClick={() => swap(m.id)}>Swap joker</button>}
-                </div>
+                {canSwap && <button className="swap" onClick={(e) => { e.stopPropagation(); swap(m.id) }}>Swap joker</button>}
               </div>
             )
           })}
         </div>
       </section>
       {canOpen && <button className="primary open-btn" onClick={open}>Open · {openTotal}</button>}
+      {/* Landscape has no status row: refusals and Undo float over the table instead. */}
+      {error && <div className="err-float">{error}</div>}
+      {myTurn && undoStack.length > 0 && <button className="undo-float" onClick={undo}>↶ Undo</button>}
+      <div className="sort-float">
+        <button onClick={() => setRack(autoSort(me.hand, 'runs', cols))} title="Group by colour, in number order">Colour</button>
+        <button onClick={() => setRack(autoSort(me.hand, 'sets', cols))} title="Group by number">Number</button>
+      </div>
       </div>
 
       <section className="mine">
@@ -385,6 +449,19 @@ export function App() {
         </div>
       )}
 
+      {confirmNew && (
+        <div className="overlay" onClick={() => setConfirmNew(false)}>
+          <div className="dialog" onClick={(e) => e.stopPropagation()}>
+            <h2>Leave this game?</h2>
+            <div className="muted">Your game in progress will be lost.</div>
+            <div className="dialog-actions">
+              <button onClick={() => setConfirmNew(false)}>Keep playing</button>
+              <button className="primary" onClick={leaveGame}>New game</button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {game.phase === 'roundOver' && game.result && (() => {
         const totals = game.players.map((p) => p.total)
         const top = Math.max(...totals)
@@ -418,7 +495,7 @@ export function App() {
                 {game.players.map((p, i) => <div key={i}><b>{p.name}:</b> {game.result!.lines[i].join(' · ') || 'No points'}</div>)}
               </div>
               {over
-                ? <button className="primary" onClick={() => { botRun.current++; setGame(null) }}>New game</button>
+                ? <button className="primary" onClick={leaveGame}>New game</button>
                 : <button className="primary" onClick={() => { setSelected([]); setUndoStack([]); setGame(deal(game)) }}>Next round</button>}
             </div>
           </div>
