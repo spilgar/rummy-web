@@ -8,21 +8,40 @@ export const threshold = (e: { pointerType: string }) => (e.pointerType === 'mou
 /** A press that never travels this far is a tap, however much it wobbled (the finger alone decides). */
 export const TAP_RADIUS = 10
 
+// Drop zones and the rack are measured once when a drag starts (cacheZones) and tested with plain
+// arithmetic on every frame, instead of hit-testing the DOM (elementsFromPoint is slow on iOS).
+interface Zone { name: string; l: number; t: number; r: number; b: number }
+let zones: Zone[] | null = null
+let rackBox: { l: number; t: number; r: number; b: number } | null = null
+export function cacheZones() {
+  zones = Array.from(document.querySelectorAll<HTMLElement>('[data-drop]'), (el) => {
+    const r = el.getBoundingClientRect()
+    return { name: el.dataset.drop!, l: r.left, t: r.top, r: r.right, b: r.bottom }
+  })
+  const rr = document.querySelector('.rack-wrap')?.getBoundingClientRect()
+  rackBox = rr ? { l: rr.left, t: rr.top, r: rr.right, b: rr.bottom } : null
+}
+export function clearZones() { zones = null; rackBox = null }
+
 /** The nearest drop zone under a point. Zones carry data-drop="discard" | "meld:3" | "table". */
 export function dropTargetAt(x: number, y: number): string | null {
-  for (const el of document.elementsFromPoint(x, y)) {
-    const z = (el as HTMLElement).dataset?.drop
-    if (z) return z
+  if (!zones) cacheZones()
+  let best: Zone | null = null
+  let bestArea = Infinity
+  for (const z of zones!) {
+    if (x < z.l || x > z.r || y < z.t || y > z.b) continue
+    const area = (z.r - z.l) * (z.b - z.t)
+    if (area <= bestArea) { best = z; bestArea = area } // the smallest zone is the innermost
   }
-  return null
+  return best ? best.name : null
 }
 
 /** Is the point on (or just above) the rack? Used to drop a drawn tile or a taken discard. */
 export function overRack(x: number, y: number, margin = 30): boolean {
-  const el = document.querySelector('.rack-wrap')
-  if (!el) return false
-  const r = el.getBoundingClientRect()
-  return x >= r.left - margin && x <= r.right + margin && y >= r.top - margin && y <= r.bottom + margin
+  if (!rackBox) cacheZones()
+  const r = rackBox
+  if (!r) return false
+  return x >= r.l - margin && x <= r.r + margin && y >= r.t - margin && y <= r.b + margin
 }
 
 /** A short buzz where the browser supports it (Android; iOS Safari has no vibration API). */
@@ -41,6 +60,7 @@ export function moveGhost(x: number, y: number) {
 
 /** While a drag is on: no page scroll, no text selection, no callouts. */
 export function lockPage(on: boolean) {
+  if (on) cacheZones(); else clearZones()
   document.body.classList.toggle('dragging-tile', on)
 }
 
