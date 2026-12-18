@@ -208,14 +208,11 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
     window.addEventListener('pointercancel', cancel)
   }
 
-  // Show the rows in use plus one spare (always 2 with the standard 2 x 12 board).
-  let lastRow = 0
-  rack.forEach((id, i) => { if (id !== null) lastRow = Math.max(lastRow, Math.floor(i / cols)) })
-  const rows = Math.min(Math.ceil(rack.length / cols), Math.max(2, lastRow + 2))
+  const rows = Math.ceil(rack.length / cols)
 
   return (
     <div className="rack-wrap">
-      <div className="rack" data-testid="rack" ref={boardRef} style={{ '--cols': cols } as React.CSSProperties}>
+      <div className="rack" data-testid="rack" ref={boardRef} style={{ '--cols': cols, '--rows': rows } as React.CSSProperties}>
         {Array.from({ length: rows }, (_, r) => (
           <div className="rack-row" key={r} style={{ gridTemplateColumns: `repeat(${cols}, var(--slot-w))` }}>
             {Array.from({ length: cols }, (_, c) => {

@@ -120,20 +120,20 @@ describe('autoSort', () => {
     const gs = groupsOf(autoSort(hand, 'sets'))
     expect(gs.map((g) => g.ids)).toEqual([[3, 6], [1, 4], [2, 5]])
   })
-  it('reflows a rack between 12 and 14 columns without losing tiles', () => {
+  it('reflows a rack between 10 and 14 columns without losing tiles', () => {
     const r = emptyRack(14)
     r[0] = 1; r[13] = 2; r[14] = 3; r[27] = 4
     const narrow = reflowRack(r, WIDE_COLS, COLS)
-    expect(narrow).toHaveLength(24)
+    expect(narrow).toHaveLength(20)
     expect(narrow.filter((x) => x !== null).sort()).toEqual([1, 2, 3, 4])
     expect(narrow[0]).toBe(1)
-    expect(narrow[12]).toBe(3)
+    expect(narrow[10]).toBe(3)
     const wide = reflowRack(narrow, COLS, WIDE_COLS)
     expect(wide).toHaveLength(28)
     expect(wide.filter((x) => x !== null).sort()).toEqual([1, 2, 3, 4])
   })
   it('reflows a rack that grew past two rows without losing tiles', () => {
-    const r = emptyRack(12)
+    const r = emptyRack(COLS)
     for (let i = 0; i < 26; i++) r[i] = i // 26 tiles: two full rows plus two extra slots
     const wide = reflowRack(r, COLS, WIDE_COLS)
     expect(wide.filter((x) => x !== null).sort((a, b) => a! - b!)).toEqual(Array.from({ length: 26 }, (_, i) => i))
@@ -152,9 +152,9 @@ describe('autoSort', () => {
   })
   it('makes exactly two rows for the column count', () => {
     expect(emptyRack(12)).toHaveLength(24)
-    expect(emptyRack()).toHaveLength(24) // 2 rows of the default 12
+    expect(emptyRack()).toHaveLength(20) // 2 rows of the default 10
   })
-  it('fits any 15-tile hand in two rows of 12 (500 random deals, both sort modes)', () => {
+  it('fits any 15-tile hand in 2 rows of 14 and 3 rows of 10 (500 random deals, both sort modes)', () => {
     let seed = 7
     const rand = () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296)
     const deck: Tile[] = []
@@ -168,9 +168,11 @@ describe('autoSort', () => {
       for (let i = d.length - 1; i > 0; i--) { const j = Math.floor(rand() * (i + 1)); [d[i], d[j]] = [d[j], d[i]] }
       const hand = d.slice(0, 15)
       for (const mode of ['runs', 'sets'] as const) {
-        const r = autoSort(hand, mode, 12)
-        expect(r).toHaveLength(24) // nothing spilled into a third row
-        expect(r.filter((x) => x !== null).sort()).toEqual(hand.map((x) => x.id).sort())
+        for (const [cols, rows] of [[14, 2], [10, 3]]) {
+          const r = autoSort(hand, mode, cols, rows)
+          expect(r).toHaveLength(cols * rows) // nothing spilled into extra slots
+          expect(r.filter((x) => x !== null).sort()).toEqual(hand.map((x) => x.id).sort())
+        }
       }
     }
   })
@@ -183,5 +185,15 @@ describe('discard hints', () => {
     const hand = [T('red', 5, 1), T('red', 6, 2), T('blue', 9, 3), T('blue', 7, 4), T('black', 7, 5)]
     expect(mates(T('red', 7, 10), hand).length).toBe(2) // red 5-6-7 and 7s
     expect(mates(T('yellow', 1, 11), hand)).toEqual([])
+  })
+  it('re-lays a 2-row rack as 3 rows and back without losing tiles', () => {
+    const r = emptyRack(WIDE_COLS, 2)
+    r[0] = 1; r[5] = 2; r[WIDE_COLS + 3] = 3
+    const tall = reflowRack(r, WIDE_COLS, WIDE_COLS, 3)
+    expect(tall.length).toBe(WIDE_COLS * 3)
+    expect(tall.filter((x) => x !== null).sort()).toEqual([1, 2, 3])
+    const flat = reflowRack(tall, WIDE_COLS, WIDE_COLS, 2)
+    expect(flat.length).toBe(WIDE_COLS * 2)
+    expect(flat.filter((x) => x !== null).length).toBe(3)
   })
 })

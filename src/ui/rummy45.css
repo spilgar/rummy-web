@@ -84,7 +84,7 @@ button.primary:disabled { opacity: 0.4; cursor: default; }
 
 
 
-/* Rack: a wooden tray with two shelves. Always 12 slots per row; tile size is fluid:
+/* Rack: a wooden tray with two shelves. 14 slots per row; tile size is fluid:
    a slot is (container width - fixed chrome) / 12, so tiles shrink and grow with the screen.
    The wrapper is the size container; narrow containers switch to the compact style. */
 .rack-wrap { container: rack / inline-size; width: 100%; }
@@ -269,7 +269,7 @@ body.dragging-tile { overflow: hidden; touch-action: none; user-select: none; -w
   .tile.small { width: 26px; height: 35px; font-size: 16px; border-radius: 4px; }
   .mine { grid-area: mine; padding: 4px 6px 6px; gap: 4px; }
   .log { display: none; }
-  .rack { --tile-h: calc(var(--slot-w) * 1.1); --rack-pad: 5px; --row-pad: 3px; gap: 4px; --slot-w: clamp(18px, min(calc((100cqw - var(--chrome)) / var(--cols)), max(34px, calc((100dvh - 280px) / 2.2))), 60px); }
+  .rack { --tile-h: calc(var(--slot-w) * 1.1); --rack-pad: 5px; --row-pad: 3px; gap: 4px; --slot-w: clamp(18px, min(calc((100cqw - var(--chrome)) / var(--cols)), max(34px, calc((100dvh - 280px) / (var(--rows) * 1.1)))), 60px); }
   .open-btn { bottom: 8px; padding: 8px 22px; font-size: 16px; }
   .dialog { padding: 14px 18px; gap: 8px; }
   /* Rack edge to edge: no status row or sort buttons here. Refusals and Undo float over the table. */

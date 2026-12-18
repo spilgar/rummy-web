@@ -5,18 +5,18 @@
 import { COLORS, type Tile, isJoker } from '../engine/tiles'
 
 /**
- * The rack is always 2 rows of 12 slots on every screen; only the tile size changes.
- * A hand is at most 15 tiles, so 24 slots leave room for the gaps between groups.
+ * Landscape and desktop: 2 rows of 14 slots. A phone in portrait: 3 rows of 10 (wider tiles than 14,
+ * and 30 slots leave plenty of room for gaps between the groups of a 15-tile hand).
  */
-export const COLS = 12
-/** Landscape phones have room for more slots per row: spare slots make room for gaps between groups. */
+export const COLS = 10
 export const WIDE_COLS = 14
 export const ROWS = 2
+export const TALL_ROWS = 3
 
 /** Tile ids by slot, or null for an empty slot. Slot i sits in row floor(i / COLS). */
 export type Rack = (number | null)[]
 
-export const emptyRack = (cols = COLS): Rack => Array<number | null>(cols * ROWS).fill(null)
+export const emptyRack = (cols = COLS, rows = ROWS): Rack => Array<number | null>(cols * rows).fill(null)
 
 /**
  * Make the rack match the hand: tiles that left the hand are removed, new tiles
@@ -24,16 +24,16 @@ export const emptyRack = (cols = COLS): Rack => Array<number | null>(cols * ROWS
  * Tiles already on the rack never move.
  */
 /** Re-lay a rack with a different number of columns, row by row. Tiles that no longer fit in their row move to the nearest free slot. */
-export function reflowRack(rack: Rack, fromCols: number, toCols: number): Rack {
-  if (fromCols === toCols) return rack
+export function reflowRack(rack: Rack, fromCols: number, toCols: number, toRows = ROWS): Rack {
+  if (fromCols === toCols && rack.length === toCols * toRows) return rack
   const rows = Math.ceil(rack.length / fromCols) // a hand bigger than the board adds slots at the end
-  const next = emptyRack(toCols)
+  const next = emptyRack(toCols, toRows)
   const spill: number[] = []
   for (let r = 0; r < rows; r++) {
     for (let c = 0; c < fromCols; c++) {
       const id = rack[r * fromCols + c] ?? null
       if (id === null) continue
-      if (c < toCols) next[r * toCols + c] = id
+      if (c < toCols && r < toRows) next[r * toCols + c] = id
       else spill.push(id)
     }
   }
@@ -133,7 +133,7 @@ export type SortMode = 'runs' | 'sets'
  * Loose tiles that cannot form anything on their own sit together without gaps, so a hand
  * of 15 always fits in two rows. A family that could be a meld is never split across rows.
  */
-export function autoSort(tiles: Tile[], mode: SortMode, cols = COLS): Rack {
+export function autoSort(tiles: Tile[], mode: SortMode, cols = COLS, rows = ROWS): Rack {
   const colorIdx = (t: Tile) => COLORS.indexOf(t.color!)
   const sorted = tiles.slice().sort((a, b) => {
     if (isJoker(a) !== isJoker(b)) return isJoker(a) ? 1 : -1
@@ -187,7 +187,7 @@ export function autoSort(tiles: Tile[], mode: SortMode, cols = COLS): Rack {
     { minGroup: Infinity, pad: false }, // no gaps at all: always fits
   ]
   const layout = (minGroup: number, pad: boolean): Rack | null => {
-    const rack = emptyRack(cols)
+    const rack = emptyRack(cols, rows)
     const big = (f: Tile[]) => f.length >= minGroup
     type Chain = (typeof chains)[number]
     // A gap separates families that could form a group, and chains inside a family when one is a real run/set.
@@ -211,7 +211,7 @@ export function autoSort(tiles: Tile[], mode: SortMode, cols = COLS): Rack {
     if (r) return r
   }
   // More tiles than slots (cannot happen with a legal hand): keep them all, in extra slots.
-  const rack = emptyRack(cols)
+  const rack = emptyRack(cols, rows)
   sorted.forEach((t, i) => { rack[i] = t.id })
   return rack
 }

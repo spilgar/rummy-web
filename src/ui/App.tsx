@@ -7,7 +7,7 @@ import { isJoker } from '../engine/tiles'
 import { TileView } from './TileView'
 import { RackBoard } from './Rack'
 import { TOUCH_LIFT, buzz, ghostPos, ghostTransform, moveGhost, overRack, trackPointer } from './drag'
-import { COLS, WIDE_COLS, type Rack, autoSort, emptyRack, groupsOf, reflowRack, syncRack } from './rackLogic'
+import { COLS, ROWS, TALL_ROWS, WIDE_COLS, type Rack, autoSort, emptyRack, groupsOf, reflowRack, syncRack } from './rackLogic'
 import { RulesDialog, FirstRunTip } from './RulesDialog'
 import { Confetti } from './Confetti'
 import { sfx, soundOn, setSoundOn } from './sound'
@@ -38,10 +38,10 @@ export interface Online {
 }
 
 const rackKey = (code: string) => `rummy45:rack:${code}`
-function loadRack(code: string, cols: number): Rack | null {
+function loadRack(code: string, cols: number, rows: number): Rack | null {
   try {
     const r = JSON.parse(localStorage.getItem(rackKey(code)) ?? 'null')
-    if (Array.isArray(r) && r.length === emptyRack(cols).length) return r
+    if (Array.isArray(r) && r.length === emptyRack(cols, rows).length) return r
   } catch { /* ignore */ }
   return null
 }
@@ -61,9 +61,10 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   useLang() // re-render when the language changes
   const HUMAN = online ? online.seat : 0
   const [saved] = useState(() => (online ? null : loadSave())) // an online game is never restored from a local save
-  // 12 slots per row, 14 on landscape phones (spare slots for gaps); tile size scales with the screen.
+  // Landscape/desktop: 2 rows of 14. Portrait: 3 rows of 10; tile size scales with the screen.
   const [wide, setWide] = useState(() => matchMedia(LANDSCAPE_Q).matches)
   const cols = wide ? WIDE_COLS : COLS
+  const rows = wide ? ROWS : TALL_ROWS
   const [rules, setRules] = useState<RuleConfig>(saved?.rules ?? DEFAULT_RULES)
   const [botCount, setBotCount] = useState(saved?.botCount ?? 1)
   const [localTarget, setTarget] = useState(saved?.target ?? 200) // play to this many points; 0 = a single round
@@ -77,9 +78,9 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   const [rack, setRack] = useState<Rack>(() => {
     // A saved rack is re-laid for today's column count. Saves from older builds did not record it
     // (and could be scrambled by a rotation bug), so those start from a fresh layout instead.
-    if (online) return loadRack(online.code, cols) ?? emptyRack(cols)
+    if (online) return loadRack(online.code, cols, rows) ?? emptyRack(cols, rows)
     const r = saved?.rack
-    return r && saved?.cols && r.length >= saved.cols * 2 ? reflowRack(r, saved.cols, cols) : emptyRack(cols)
+    return r && saved?.cols && r.length >= saved.cols * 2 ? reflowRack(r, saved.cols, cols, rows) : emptyRack(cols, rows)
   }) // where the player has put each tile
   const [selected, setSelected] = useState<number[]>([])
   const [error, setError] = useState('')
@@ -90,12 +91,12 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   // A tile (or pile) being dragged, for the floating ghost and the highlighted drop zones.
   const [dragView, setDragView] = useState<{ ids: number[]; x: number; y: number; w: number; h: number; touch: boolean; target: string | null; pile?: 'stock' | 'discard' } | null>(null)
   const justDragged = useRef(false)
+  const prevLayout = useRef({ cols, rows })
   // The ghost moves by transform (moveGhost); React state only changes when something discrete does.
   const driveDrag = (d: NonNullable<typeof dragView> | null) => {
     if (d) moveGhost(d.x, d.y)
     setDragView((p) => (p && d && p.pile === d.pile && p.target === d.target && p.w === d.w && p.h === d.h && p.touch === d.touch && p.ids.length === d.ids.length && p.ids.every((x, i) => x === d.ids[i]) ? p : d))
   }
-  const prevCols = useRef(cols)
   const pilesRef = useRef<HTMLDivElement>(null)
   const discardCount = game?.discard.length ?? 0
   // Keep the newest discard in view when the pile is taller than the table.
@@ -120,10 +121,11 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   }, [])
   // Rotating the phone re-lays the rack for the new column count.
   useEffect(() => {
-    const from = prevCols.current // read before updating: the setRack callback runs later
-    prevCols.current = cols
-    if (from !== cols) { setRack((r) => reflowRack(r, from, cols)); setLayoutCols(cols) }
-  }, [cols])
+    const from = prevLayout.current // read before updating: the setRack callback runs later
+    prevLayout.current = { cols, rows }
+    if (from.cols === cols && from.rows === rows) return
+    setRack((r) => reflowRack(r, from.cols, cols, rows)); setLayoutCols(cols)
+  }, [cols, rows])
   const [confirmNew, setConfirmNew] = useState(false)
   const [showRules, setShowRules] = useState(false)
   const [showLog, setShowLog] = useState(false)
@@ -147,7 +149,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
     const names = [{ name: YOU, isBot: new URLSearchParams(location.search).has('auto') /* ?auto: watch bots play */ }, ...Array.from({ length: botCount }, (_, i) => ({ name: `Bot ${i + 1}`, isBot: true }))]
     const seedParam = new URLSearchParams(location.search).get('seed') // ?seed=123 replays a deal
     setGame(newGame(names, seedParam ? +seedParam : Math.floor(Math.random() * 1e9), rules))
-    setSelected([]); setRack(emptyRack(cols)); setError(''); setUndoStack([]); setFresh(null); setHistory([])
+    setSelected([]); setRack(emptyRack(cols, rows)); setError(''); setUndoStack([]); setFresh(null); setHistory([])
   }
 
   // The rack always matches the hand: new tiles land after the last one, tiles you placed stay put.
@@ -503,8 +505,8 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
       {error && <div className="err-float">{tr(error)}</div>}
       {myTurn && undoStack.length > 0 && <button className="undo-float" onClick={undo}>{t('undo')}</button>}
       <div className="sort-float">
-        <button onClick={() => setRack(autoSort(me.hand, 'runs', cols))} title={t('sortColourTitle')}>{t('sortColour')}</button>
-        <button onClick={() => setRack(autoSort(me.hand, 'sets', cols))} title={t('sortNumberTitle')}>{t('sortNumber')}</button>
+        <button onClick={() => setRack(autoSort(me.hand, 'runs', cols, rows))} title={t('sortColourTitle')}>{t('sortColour')}</button>
+        <button onClick={() => setRack(autoSort(me.hand, 'sets', cols, rows))} title={t('sortNumberTitle')}>{t('sortNumber')}</button>
       </div>
       </div>
 
@@ -513,8 +515,8 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
           <span className={'status-text' + (error ? ' error' : '')}>{error ? tr(error) : status}</span>
           <span className="sorts">
             {myTurn && undoStack.length > 0 && <button className="undo" onClick={undo} title={t('undoTitle')}>{t('undo')}</button>}
-            <button onClick={() => setRack(autoSort(me.hand, 'runs', cols))} title={t('sortColourTitle')}>{t('sortColour')}</button>
-            <button onClick={() => setRack(autoSort(me.hand, 'sets', cols))} title={t('sortNumberTitle')}>{t('sortNumber')}</button>
+            <button onClick={() => setRack(autoSort(me.hand, 'runs', cols, rows))} title={t('sortColourTitle')}>{t('sortColour')}</button>
+            <button onClick={() => setRack(autoSort(me.hand, 'sets', cols, rows))} title={t('sortNumberTitle')}>{t('sortNumber')}</button>
           </span>
         </div>
         <div className={'rack-zone' + (dragView?.pile && dragView.target === 'rack' ? ' drop-ok' : dragView?.pile ? ' drop-cand' : '')}>
