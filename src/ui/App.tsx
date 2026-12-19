@@ -65,7 +65,6 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   // Landscape/desktop: 2 rows of 14. Portrait: 3 rows of 10; tile size scales with the screen.
   const [wide, setWide] = useState(() => matchMedia(LANDSCAPE_Q).matches)
   const cols = wide ? WIDE_COLS : COLS
-  const rows = wide ? ROWS : TALL_ROWS
   const [rules, setRules] = useState<RuleConfig>(saved?.rules ?? DEFAULT_RULES)
   const [botCount, setBotCount] = useState(saved?.botCount ?? 1)
   const [localTarget, setTarget] = useState(saved?.target ?? 200) // play to this many points; 0 = a single round
@@ -75,6 +74,9 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   const [localGame, setGame] = useState<GameState | null>(saved?.game ?? null)
   const game = online ? online.game : localGame
   const target = online ? online.target : localTarget
+  // Rack rows follow the hand: a spare row for rearranging, but no empty shelves eating the table.
+  const handN = game?.players[HUMAN]?.hand.length ?? 15
+  const rows = wide ? (handN <= 10 ? 1 : ROWS) : (handN <= 10 ? 2 : TALL_ROWS)
   const history = online ? online.history : localHistory
   const [rack, setRack] = useState<Rack>(() => {
     // A saved rack is re-laid for today's column count. Saves from older builds did not record it
@@ -130,6 +132,9 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   const [confirmNew, setConfirmNew] = useState(false)
   const [showRules, setShowRules] = useState(false)
   const [showMenu, setShowMenu] = useState(false)
+  const [seeTable, setSeeTable] = useState(false) // round-over dialog tucked away to look at the final table
+  const phase = game?.phase
+  useEffect(() => { if (phase !== 'roundOver') setSeeTable(false) }, [phase])
     const [showLog, setShowLog] = useState(false)
   const [showDiscards, setShowDiscards] = useState(false)
   const [pickIdx, setPickIdx] = useState<number | null>(null) // discard picked in the Discards sheet
@@ -450,9 +455,9 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
         ))}
       </section>
 
-      <div className="toast-slot">{fresh && fresh.who !== HUMAN && <div key={fresh.n} className="toast">{tr(fresh.text)}</div>}</div>
 
       <div className="middle-wrap">
+      <div className="toast-slot">{fresh && fresh.who !== HUMAN && <div key={fresh.n} className="toast">{tr(fresh.text)}</div>}</div>
       <section className={'middle' + dropState('table')} data-drop="table">
         <div className="piles" ref={pilesRef}>
           <button
@@ -509,12 +514,13 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
         </div>
       </section>
       {canOpen && <button className="primary open-btn" onClick={open}>{t('open', { n: openTotal })}</button>}
+      {!canOpen && canAct && me.opened && validGroups.length > 0 && <button className="primary open-btn" onClick={meldAll}>{t('meldDown', { n: validIds.size })}</button>}
       {/* Landscape has no status row: refusals and Undo float over the table instead. */}
       {error && <div className="err-float">{tr(error)}</div>}
       {myTurn && undoStack.length > 0 && <button className="undo-float" onClick={undo}>{t('undo')}</button>}
       </div>
 
-      <section className="mine">
+      <section className={'mine' + (myTurn ? ' my-turn' : '')}>
         <div className={'rack-zone' + (dragView?.pile && dragView.target === 'rack' ? ' drop-ok' : dragView?.pile ? ' drop-cand' : '')}>
         <RackBoard
           rack={view}
@@ -583,7 +589,8 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
         </div>
       )}
 
-      {game.phase === 'roundOver' && game.result && (() => {
+      {game.phase === 'roundOver' && game.result && seeTable && <button className="primary open-btn result-btn" onClick={() => setSeeTable(false)}>{t('showResult')}</button>}
+      {game.phase === 'roundOver' && game.result && !seeTable && (() => {
         const totals = game.players.map((p) => p.total)
         const top = Math.max(...totals)
         const leaders = totals.filter((t) => t === top).length
@@ -601,22 +608,24 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
               {!over && target > 0 && <div className="muted">{t('firstTo', { n: target })} {leaders > 1 && top >= target ? t('tied') : ''}</div>}
               <table className="board" ref={(el) => { if (el) el.scrollLeft = el.scrollWidth }}>
                 <thead>
-                  <tr><th />{rows.map((_, r) => <th key={r} className="r">R{r + 1}</th>)}<th className="r">{t('total')}</th></tr>
+                  <tr><th />{rows.length > 1 && rows.map((_, r) => <th key={r} className="r">R{r + 1}</th>)}<th className="r">{t('total')}</th></tr>
                 </thead>
                 <tbody>
-                  {game.players.map((p, i) => (
-                    <tr key={i}>
-                      <td><strong>{tr(p.name)}</strong></td>
-                      {rows.map((pts, r) => <td key={r} className={'r' + (r === rows.length - 1 ? ' now' : '')}>{pts[i]}</td>)}
+                  {ranking.map(({ p, i }, place) => (
+                    <tr key={i} className={over && place === 0 ? 'winner' : undefined}>
+                      <td><strong>{over && place === 0 ? '🏆 ' : ''}{tr(p.name)}</strong></td>
+                      {rows.length > 1 && rows.map((pts, r) => <td key={r} className={'r' + (r === rows.length - 1 ? ' now' : '')}>{pts[i]}</td>)}
                       <td className="r"><b>{p.total}</b></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <div className="muted lines">
-                {game.players.map((p, i) => <div key={i}><b>{tr(p.name)}:</b> {game.result!.lines[i].map(tr).join(' · ') || t('noPoints')}</div>)}
+              <div className="lines-chips">
+                {game.players.map((p, i) => (
+                  <div key={i} className="chip-row"><b>{tr(p.name)}</b>{(game.result!.lines[i].length ? game.result!.lines[i] : [t('noPoints')]).map((l, k) => <span key={k} className="chip">{tr(l)}</span>)}</div>
+                ))}
               </div>
-              <div className="dialog-actions">{over
+              <div className="dialog-actions"><button onClick={() => setSeeTable(true)}>{t('viewTable')}</button>{over
                 ? (!online || online.isHost) && <button className="primary" onClick={leaveGame}>{online ? t('backToLobby') : t('newGame')}</button>
                 : online
                   ? online.isHost ? <button className="primary" onClick={() => { setSelected([]); online.nextRound() }}>{t('nextRound')}</button> : <div className="muted">{t('waitNext')}</div>

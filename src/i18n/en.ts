@@ -41,6 +41,8 @@ const en = {
   'noMelds': 'No melds on the table yet.',
   'swapJoker': 'Swap joker',
   'open': 'Open · {n}',
+  'meldDown': 'Meld down · {n} tiles',
+  'viewTable': 'View table', 'showResult': 'Show result',
   'undo': '↶ Undo',
   'undoTitle': 'Undo your last move',
   'sortColour': 'Colour', 'sortColourTitle': 'Group by colour, in number order',

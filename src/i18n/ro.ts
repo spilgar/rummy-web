@@ -39,6 +39,8 @@ const ro: Record<Key, string> = {
   'noMelds': 'Încă nu sunt combinații pe masă.',
   'swapJoker': 'Schimbă jokerul',
   'open': 'Deschide · {n}',
+  'meldDown': 'Coboară · {n} piese',
+  'viewTable': 'Vezi masa', 'showResult': 'Arată rezultatul',
   'undo': '↶ Anulează',
   'undoTitle': 'Anulează ultima mutare',
   'sortColour': 'Culoare', 'sortColourTitle': 'Grupează pe culori, în ordinea numerelor',
