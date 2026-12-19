@@ -8,7 +8,7 @@ import { TileView } from './TileView'
 import { RackBoard } from './Rack'
 import { TOUCH_LIFT, buzz, ghostPos, ghostTransform, moveGhost, overRack, trackPointer } from './drag'
 import { COLS, ROWS, TALL_ROWS, WIDE_COLS, type Rack, autoSort, emptyRack, groupsOf, reflowRack, syncRack } from './rackLogic'
-import { RulesDialog, FirstRunTip } from './RulesDialog'
+import { RulesDialog } from './RulesDialog'
 import { Confetti } from './Confetti'
 import { sfx, soundOn, setSoundOn } from './sound'
 import { t, tr, YOU, useLang } from '../i18n'
@@ -65,7 +65,6 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   // Landscape/desktop: 2 rows of 14. Portrait: 3 rows of 10; tile size scales with the screen.
   const [wide, setWide] = useState(() => matchMedia(LANDSCAPE_Q).matches)
   const cols = wide ? WIDE_COLS : COLS
-  const rows = wide ? ROWS : TALL_ROWS
   const [rules, setRules] = useState<RuleConfig>(saved?.rules ?? DEFAULT_RULES)
   const [botCount, setBotCount] = useState(saved?.botCount ?? 1)
   const [localTarget, setTarget] = useState(saved?.target ?? 200) // play to this many points; 0 = a single round
@@ -75,6 +74,9 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   const [localGame, setGame] = useState<GameState | null>(saved?.game ?? null)
   const game = online ? online.game : localGame
   const target = online ? online.target : localTarget
+  // Rack rows follow the hand: a spare row for rearranging, but no empty shelves eating the table.
+  const handN = game?.players[HUMAN]?.hand.length ?? 15
+  const rows = wide ? (handN <= 10 ? 1 : ROWS) : (handN <= 10 ? 2 : TALL_ROWS)
   const history = online ? online.history : localHistory
   const [rack, setRack] = useState<Rack>(() => {
     // A saved rack is re-laid for today's column count. Saves from older builds did not record it
@@ -129,7 +131,11 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   }, [cols, rows])
   const [confirmNew, setConfirmNew] = useState(false)
   const [showRules, setShowRules] = useState(false)
-  const [showLog, setShowLog] = useState(false)
+  const [showMenu, setShowMenu] = useState(false)
+  const [seeTable, setSeeTable] = useState(false) // round-over dialog tucked away to look at the final table
+  const phase = game?.phase
+  useEffect(() => { if (phase !== 'roundOver') setSeeTable(false) }, [phase])
+    const [showLog, setShowLog] = useState(false)
   const [showDiscards, setShowDiscards] = useState(false)
   const [pickIdx, setPickIdx] = useState<number | null>(null) // discard picked in the Discards sheet
   const [sound, setSound] = useState(soundOn)
@@ -340,8 +346,8 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   const planDrop = (target: string, ids: number[]): { move: Move } | { error: string } => {
     if (!canAct) return { error: msg(myTurn ? 'ui.drawFirst' : 'ui.wait') }
     const attempt = (m: Move) => { const r = applyMove(game, HUMAN, m); return r.ok ? null : r.error }
-    if (target === 'discard') {
-      if (ids.length !== 1) return { error: msg('ui.oneTileDiscard') }
+    // One tile dropped on the table (anywhere that isn't a meld) is a discard; two or more open or meld.
+    if (target === 'table' && ids.length === 1) {
       const m: Move = { type: 'discard', tile: ids[0] }
       const err = attempt(m)
       return err ? { error: err } : { move: m }
@@ -413,41 +419,45 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   const swap = (meldId: number) => play({ type: 'swapJoker', meldId, tile: selected[0] })
 
   const status = game.phase === 'roundOver' ? t('st.over')
-    : !myTurn ? t('st.playing', { p: game.players[game.current].name })
+    : !myTurn ? ''
     : canDraw ? (canTakeDiscard && game.rules.takeDiscard === 'meld' ? t(me.opened ? 'st.drawOpenedTake' : 'st.drawTakeLast') : t('st.draw'))
     : owedDiscard ? t('st.owed')
     : me.opened ? t('st.meldAdd')
     : canOpen ? t('st.canOpen')
-    : t('st.needOpen', { pts: game.rules.openingPoints, run: game.rules.openingNeedsRun ? t('st.needOpen.run') : '', have: openTotal })
+    : t('st.arrange')
 
   return (
     <div className="table">
       <header>
         <strong>{t('round', { n: game.round })}</strong>
         <span className="trump">{t('trump')} <TileView tile={game.trump} small /></span>
+        {target > 0 && <span className="muted target">{t('toTarget', { n: target })}</span>}
         {game.double && <span className="badge">{t('double')}</span>}
-        {game.phase !== 'roundOver' && (
-          <span className={'turn-chip' + (myTurn ? ' yours' : '')}>{myTurn ? t('yourTurn') : `${tr(game.players[game.current].name)}…`}</span>
-        )}
-        <button className="help-btn" onClick={() => setShowLog(true)} aria-label={t('scoresLog')} title={t('scoresLog')}>≡</button>
-        <button className="help-btn" onClick={() => setShowRules(true)} aria-label={t('rulesBtn')}>?</button>
-        {(!online || online.isHost) && <button onClick={() => (game.phase === 'roundOver' ? leaveGame() : setConfirmNew(true))}>{online ? t('lobby') : t('newGame')}</button>}
+        <button className="help-btn menu-btn" onClick={() => setShowMenu(true)} aria-label={t('menu')} title={t('menu')}>⋯</button>
       </header>
+      {showMenu && (
+        <div className="menu-backdrop" onClick={() => setShowMenu(false)}>
+          <div className="menu" onClick={(e) => e.stopPropagation()}>
+            <button onClick={() => { setShowMenu(false); setShowLog(true) }}>≡ {t('scoresLog')}</button>
+            <button onClick={() => { setShowMenu(false); setShowRules(true) }}>? {t('rulesBtn')}</button>
+            {(!online || online.isHost) && <button onClick={() => { setShowMenu(false); if (game.phase === 'roundOver') leaveGame(); else setConfirmNew(true) }}>{online ? t('lobby') : t('newGame')}</button>}
+          </div>
+        </div>
+      )}
 
       <section className="opponents">
         {game.players.map((p, i) => (
           <div key={i} className={'opp' + (i === HUMAN ? ' me' : '') + (game.current === i && game.phase !== 'roundOver' ? ' active' : '')}>
-            <div><strong>{tr(p.name)}</strong> {online && i !== HUMAN && !p.isBot && !online.connected[i] && <span className="badge offline">{t('offline')}</span>} {p.opened && <span className="badge">{t('opened')}</span>}</div>
+            <div><strong>{tr(p.name)}</strong>{game.current === i && game.phase !== 'roundOver' && <span className="turn-tag">{i === HUMAN ? t('yourTurn') : t('playing')}</span>} {online && i !== HUMAN && !p.isBot && !online.connected[i] && <span className="badge offline">{t('offline')}</span>} {p.opened && <span className="badge">{t('opened')}</span>}</div>
             {i !== HUMAN && <div className="backs">{p.hand.map((t) => <span key={t.id} className="back" />)}</div>}
-            <div className="muted">{p.hand.length}<span className="tw">{t('tiles')}</span> · <b>{p.total}</b><span className="tw">{t('pts')}</span></div>
+            <div className="muted"><span className="tcount">{p.hand.length}</span><span className="tw">{t('tiles')}</span> · <b>{p.total}</b>{t('pts')}</div>
           </div>
         ))}
       </section>
 
-      <div className="toast-slot">{fresh && fresh.who !== HUMAN && <div key={fresh.n} className="toast">{tr(fresh.text)}</div>}</div>
 
       <div className="middle-wrap">
-      <FirstRunTip rules={game.rules} onRules={() => setShowRules(true)} />
+      <div className="toast-slot">{fresh && fresh.who !== HUMAN && <div key={fresh.n} className="toast">{tr(fresh.text)}</div>}</div>
       <section className={'middle' + dropState('table')} data-drop="table">
         <div className="piles" ref={pilesRef}>
           <button
@@ -458,8 +468,10 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
           >
             {t('stock')}<br /><b>{game.stock.length}</b>
           </button>
-          <div className={'pile discard-zone' + dropState('discard')} data-drop="discard">
-            <div className="muted">{t('discard')} {game.discard.length > 0 && <button className="pile-all" onClick={() => { setPickIdx(null); setShowDiscards(true) }}>{t('discardsAll', { n: game.discard.length })}</button>}</div>
+          <div className="pile discard-zone">
+            <div className="muted">{game.discard.length > 0
+              ? <button className="pile-all" onClick={() => { setPickIdx(null); setShowDiscards(true) }} title={t('discardsAll', { n: game.discard.length })}>{t('discard')} · {game.discard.length} ▾</button>
+              : t('discard')}</div>
             {game.discard.length ? (
               <div className="fan">
                 {game.discard.map((tile, i) => {
@@ -479,18 +491,17 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
                   )
                 })}
               </div>
-            ) : <div className="empty">{t('empty')}</div>}
+            ) : null}
           </div>
         </div>
         <div className="melds">
-          {game.melds.length === 0 && <div className="muted">{t('noMelds')}</div>}
           {game.melds.map((m) => {
             const hasJoker = m.slots.some((s) => isJoker(s.tile))
             const canSwap = canAct && me.opened && selected.length === 1 && hasJoker && applyMove(game, HUMAN, { type: 'swapJoker', meldId: m.id, tile: selected[0] }).ok
             const canAdd = fitIds.has(m.id)
             return (
               <div key={m.id} className={'meld' + (canAdd ? ' can-add' : selected.length && canAct && me.opened ? ' no-fit' : '') + dropState(`meld:${m.id}`)} data-drop={`meld:${m.id}`} onClick={canAdd ? () => add(m.id) : undefined}>
-                <div className="meld-owner">{tr(game.players[m.owner].name)}</div>
+                {m.owner !== HUMAN && <div className="meld-owner">{tr(game.players[m.owner].name)}</div>}
                 <div className="meld-tiles">
                   {m.slots.map((s) => (
                     <TileView key={s.tile.id} tile={s.tile} small fresh={isFresh(s.tile.id)} standsFor={isJoker(s.tile) ? tr(msg('tile', { color: msg(`color.${s.color}`), num: s.num === 14 ? 1 : s.num })) : undefined} />
@@ -503,24 +514,13 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
         </div>
       </section>
       {canOpen && <button className="primary open-btn" onClick={open}>{t('open', { n: openTotal })}</button>}
+      {!canOpen && canAct && me.opened && validGroups.length > 0 && <button className="primary open-btn" onClick={meldAll}>{t('meldDown', { n: validIds.size })}</button>}
       {/* Landscape has no status row: refusals and Undo float over the table instead. */}
       {error && <div className="err-float">{tr(error)}</div>}
       {myTurn && undoStack.length > 0 && <button className="undo-float" onClick={undo}>{t('undo')}</button>}
-      <div className="sort-float">
-        <button onClick={() => setRack(autoSort(me.hand, 'runs', cols, rows))} title={t('sortColourTitle')}>{t('sortColour')}</button>
-        <button onClick={() => setRack(autoSort(me.hand, 'sets', cols, rows))} title={t('sortNumberTitle')}>{t('sortNumber')}</button>
-      </div>
       </div>
 
-      <section className="mine">
-        <div className="status">
-          <span className={'status-text' + (error ? ' error' : '')}>{error ? tr(error) : status}</span>
-          <span className="sorts">
-            {myTurn && undoStack.length > 0 && <button className="undo" onClick={undo} title={t('undoTitle')}>{t('undo')}</button>}
-            <button onClick={() => setRack(autoSort(me.hand, 'runs', cols, rows))} title={t('sortColourTitle')}>{t('sortColour')}</button>
-            <button onClick={() => setRack(autoSort(me.hand, 'sets', cols, rows))} title={t('sortNumberTitle')}>{t('sortNumber')}</button>
-          </span>
-        </div>
+      <section className={'mine' + (myTurn ? ' my-turn' : '')}>
         <div className={'rack-zone' + (dragView?.pile && dragView.target === 'rack' ? ' drop-ok' : dragView?.pile ? ' drop-cand' : '')}>
         <RackBoard
           rack={view}
@@ -536,7 +536,6 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
           onDropOut={dropOut}
         />
         </div>
-        <div key={fresh?.n ?? 0} className={'log' + (fresh && fresh.who !== HUMAN ? ' dup' : '')}>{game.log.slice(-4).map((l, i) => <div key={i}>{tr(l)}</div>)}</div>
       </section>
 
       {/* Always mounted (hidden when idle) so its compositor layer exists before the first touch. */}
@@ -590,7 +589,8 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
         </div>
       )}
 
-      {game.phase === 'roundOver' && game.result && (() => {
+      {game.phase === 'roundOver' && game.result && seeTable && <button className="primary open-btn result-btn" onClick={() => setSeeTable(false)}>{t('showResult')}</button>}
+      {game.phase === 'roundOver' && game.result && !seeTable && (() => {
         const totals = game.players.map((p) => p.total)
         const top = Math.max(...totals)
         const leaders = totals.filter((t) => t === top).length
@@ -608,22 +608,24 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
               {!over && target > 0 && <div className="muted">{t('firstTo', { n: target })} {leaders > 1 && top >= target ? t('tied') : ''}</div>}
               <table className="board" ref={(el) => { if (el) el.scrollLeft = el.scrollWidth }}>
                 <thead>
-                  <tr><th />{rows.map((_, r) => <th key={r} className="r">R{r + 1}</th>)}<th className="r">{t('total')}</th></tr>
+                  <tr><th />{rows.length > 1 && rows.map((_, r) => <th key={r} className="r">R{r + 1}</th>)}<th className="r">{t('total')}</th></tr>
                 </thead>
                 <tbody>
-                  {game.players.map((p, i) => (
-                    <tr key={i}>
-                      <td><strong>{tr(p.name)}</strong></td>
-                      {rows.map((pts, r) => <td key={r} className={'r' + (r === rows.length - 1 ? ' now' : '')}>{pts[i]}</td>)}
+                  {ranking.map(({ p, i }, place) => (
+                    <tr key={i} className={over && place === 0 ? 'winner' : undefined}>
+                      <td><strong>{over && place === 0 ? '🏆 ' : ''}{tr(p.name)}</strong></td>
+                      {rows.length > 1 && rows.map((pts, r) => <td key={r} className={'r' + (r === rows.length - 1 ? ' now' : '')}>{pts[i]}</td>)}
                       <td className="r"><b>{p.total}</b></td>
                     </tr>
                   ))}
                 </tbody>
               </table>
-              <div className="muted lines">
-                {game.players.map((p, i) => <div key={i}><b>{tr(p.name)}:</b> {game.result!.lines[i].map(tr).join(' · ') || t('noPoints')}</div>)}
+              <div className="lines-chips">
+                {game.players.map((p, i) => (
+                  <div key={i} className="chip-row"><b>{tr(p.name)}</b>{(game.result!.lines[i].length ? game.result!.lines[i] : [t('noPoints')]).map((l, k) => <span key={k} className="chip">{tr(l)}</span>)}</div>
+                ))}
               </div>
-              <div className="dialog-actions">{over
+              <div className="dialog-actions"><button onClick={() => setSeeTable(true)}>{t('viewTable')}</button>{over
                 ? (!online || online.isHost) && <button className="primary" onClick={leaveGame}>{online ? t('backToLobby') : t('newGame')}</button>
                 : online
                   ? online.isHost ? <button className="primary" onClick={() => { setSelected([]); online.nextRound() }}>{t('nextRound')}</button> : <div className="muted">{t('waitNext')}</div>
