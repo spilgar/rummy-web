@@ -46,6 +46,8 @@ function Room({ code, name, leave }: { code: string; name: string; leave: () => 
         <App online={{
           game: view.game, seat: view.seat, target: view.target, history: view.history, error, isHost, connected: view.lobby.map((l) => l.connected), code,
           send: (move) => send({ type: 'move', move }),
+          canUndo: !!view.canUndo,
+          undo: () => send({ type: 'undo' }),
           nextRound: () => send({ type: 'nextRound' }),
           newGame: () => send({ type: 'newGame' }),
         }} />

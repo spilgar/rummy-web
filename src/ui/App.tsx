@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { DEFAULT_RULES, type GameState, type Move, type RuleConfig, applyMove, deal, newGame } from '../engine/game'
 import { msg } from '../i18n/msg'
 import { arrange, arrangeTiles, openingValue, pinned } from '../engine/melds'
 import { type BotLevel, planTurn } from '../engine/bot'
-import { isJoker } from '../engine/tiles'
+import { type Tile, isJoker } from '../engine/tiles'
 import { TileView } from './TileView'
 import { RackBoard } from './Rack'
 import { TOUCH_LIFT, buzz, ghostPos, ghostTransform, moveGhost, overRack, trackPointer } from './drag'
-import { COLS, ROWS, TALL_ROWS, WIDE_COLS, type Rack, autoSort, emptyRack, groupsOf, reflowRack, syncRack } from './rackLogic'
+import { COLS, ROWS, TALL_ROWS, WIDE_COLS, type IsMeld, type Rack, autoSort, emptyRack, groupsOf, reflowRack, syncRack } from './rackLogic'
 import { RulesDialog } from './RulesDialog'
 import { Confetti } from './Confetti'
 import { sfx, soundOn, setSoundOn } from './sound'
@@ -34,21 +34,23 @@ export interface Online {
   /** Used to remember your rack layout across a refresh. */
   code: string
   send: (move: Move) => void
+  canUndo: boolean
+  undo: () => void
   nextRound: () => void
   newGame: () => void
 }
 
 const rackKey = (code: string) => `rummy45:rack:${code}`
-function loadRack(code: string, cols: number, rows: number): Rack | null {
+function loadRack(code: string): { rack: Rack; cols: number } | null {
   try {
-    const r = JSON.parse(localStorage.getItem(rackKey(code)) ?? 'null')
-    if (Array.isArray(r) && r.length === emptyRack(cols, rows).length) return r
+    const s = JSON.parse(localStorage.getItem(rackKey(code)) ?? 'null') as { rack: Rack; cols: number } | null
+    if (s && Array.isArray(s.rack) && s.cols) return s
   } catch { /* ignore */ }
   return null
 }
 
 const SAVE_KEY = 'rummy45:save:v1'
-interface Saved { v: 1; game: GameState | null; rules: RuleConfig; botCount: number; target: number; level: BotLevel; history: number[][]; rack: Rack; cols?: number }
+interface Saved { v: 1; game: GameState | null; rules: RuleConfig; botCount: number; target: number; level: BotLevel; history: number[][]; rack: Rack; cols?: number; undo?: GameState[] }
 /** The game in progress survives a reload or iOS dropping the tab. A ?seed= link always starts fresh. */
 function loadSave(): Saved | null {
   try {
@@ -78,23 +80,30 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   const handN = game?.players[HUMAN]?.hand.length ?? 15
   const rows = wide ? (handN <= 10 ? 1 : ROWS) : (handN <= 10 ? 2 : TALL_ROWS)
   const history = online ? online.history : localHistory
+  const me = game?.players[HUMAN]
+  const tileMap = useMemo(() => new Map((me?.hand ?? []).map((t) => [t.id, t])), [me])
+  /** Is this rack group a finished run or set? */
+  const isMeld: IsMeld = (ids) => {
+    const ts = ids.map((id) => tileMap.get(id))
+    return ts.every((t) => !!t) && !!arrangeTiles(ts as Tile[])
+  }
   const [rack, setRack] = useState<Rack>(() => {
     // A saved rack is re-laid for today's column count. Saves from older builds did not record it
     // (and could be scrambled by a rotation bug), so those start from a fresh layout instead.
-    if (online) return loadRack(online.code, cols, rows) ?? emptyRack(cols, rows)
-    const r = saved?.rack
-    return r && saved?.cols && r.length >= saved.cols * 2 ? reflowRack(r, saved.cols, cols, rows) : emptyRack(cols, rows)
+    const s = online ? loadRack(online.code) : saved
+    if (!s?.rack?.length || !s.cols) return emptyRack(cols, rows)
+    const hand = (me?.hand ?? []).map((t) => t.id)
+    return reflowRack(s.rack.map((id) => (id !== null && hand.includes(id) ? id : null)), s.cols, cols, rows, isMeld)
   }) // where the player has put each tile
   const [selected, setSelected] = useState<number[]>([])
   const [error, setError] = useState('')
   const botRun = useRef(0)
   // Undo: states from earlier in your current turn, after the stock draw (which is hidden information).
-  const [undoStack, setUndoStack] = useState<GameState[]>([])
+  const [undoStack, setUndoStack] = useState<GameState[]>(saved?.undo ?? [])
   // What just happened on the table, for a short highlight. `n` restarts the CSS animation.
   // A tile (or pile) being dragged, for the floating ghost and the highlighted drop zones.
   const [dragView, setDragView] = useState<{ ids: number[]; x: number; y: number; w: number; h: number; touch: boolean; target: string | null; pile?: 'stock' | 'discard' } | null>(null)
   const justDragged = useRef(false)
-  const prevLayout = useRef({ cols, rows })
   // The ghost moves by transform (moveGhost); React state only changes when something discrete does.
   const driveDrag = (d: NonNullable<typeof dragView> | null) => {
     if (d) moveGhost(d.x, d.y)
@@ -116,19 +125,28 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
     return () => ro.disconnect()
   }, [wide, !!game])
   const [layoutCols, setLayoutCols] = useState(cols) // the column count the rack is currently laid out for (saved with it)
+  // The rack always matches the hand: new tiles land after the last one, tiles you placed stay put.
+  const view = useMemo(() => syncRack(rack, (me?.hand ?? []).map((t) => t.id), layoutCols, isMeld), [rack, me, layoutCols]) // eslint-disable-line
   useEffect(() => {
     const mq = matchMedia(LANDSCAPE_Q)
     const on = () => setWide(mq.matches)
     mq.addEventListener('change', on)
     return () => mq.removeEventListener('change', on)
   }, [])
-  // Rotating the phone re-lays the rack for the new column count.
-  useEffect(() => {
-    const from = prevLayout.current // read before updating: the setRack callback runs later
-    prevLayout.current = { cols, rows }
-    if (from.cols === cols && from.rows === rows) return
-    setRack((r) => reflowRack(r, from.cols, cols, rows)); setLayoutCols(cols)
-  }, [cols, rows])
+  // Rotating the phone, or a hand that grew or shrank past 10 tiles, changes the board under the tiles.
+  // The layout from before is remembered: going back restores it, unless you moved a tile in between.
+  const lastFit = useRef<{ from: Rack; fromCols: number; to: Rack } | null>(null)
+  useLayoutEffect(() => {
+    if (!me || (layoutCols === cols && rack.length === cols * rows)) return
+    const back = lastFit.current
+    let next: Rack
+    if (back && back.to === rack && back.fromCols === cols && back.from.length === cols * rows) next = back.from
+    else if (layoutCols === cols && rack.length < cols * rows) next = [...rack, ...Array<null>(cols * rows - rack.length).fill(null)]
+    else next = reflowRack(view, layoutCols, cols, rows, isMeld)
+    if (next === view) return // a row can't go without breaking up a group: keep it for now
+    lastFit.current = { from: rack, fromCols: layoutCols, to: next }
+    setRack(next); setLayoutCols(cols)
+  }, [cols, rows, handN]) // eslint-disable-line
   const [confirmNew, setConfirmNew] = useState(false)
   const [showRules, setShowRules] = useState(false)
   const [showMenu, setShowMenu] = useState(false)
@@ -145,10 +163,10 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   useEffect(() => {
     if (online) return
     try {
-      if (game) localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, game, rules, botCount, target, level, history, rack, cols: layoutCols } satisfies Saved))
+      if (game) localStorage.setItem(SAVE_KEY, JSON.stringify({ v: 1, game, rules, botCount, target, level, history, rack, cols: layoutCols, undo: undoStack } satisfies Saved))
       else localStorage.removeItem(SAVE_KEY)
     } catch { /* private mode or full: just don't save */ }
-  }, [game, rules, botCount, target, level, history, rack, layoutCols])
+  }, [game, rules, botCount, target, level, history, rack, layoutCols, undoStack])
   const leaveGame = () => { botRun.current++; setConfirmNew(false); setUndoStack([]); if (online) online.newGame(); else setGame(null) }
   const [fresh, setFresh] = useState<{ ids: number[]; text: string; who: number; n: number } | null>(null)
 
@@ -156,13 +174,9 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
     const names = [{ name: YOU, isBot: new URLSearchParams(location.search).has('auto') /* ?auto: watch bots play */ }, ...Array.from({ length: botCount }, (_, i) => ({ name: `Bot ${i + 1}`, isBot: true }))]
     const seedParam = new URLSearchParams(location.search).get('seed') // ?seed=123 replays a deal
     setGame(newGame(names, seedParam ? +seedParam : Math.floor(Math.random() * 1e9), rules))
-    setSelected([]); setRack(emptyRack(cols, rows)); setError(''); setUndoStack([]); setFresh(null); setHistory([])
+    setSelected([]); setRack(emptyRack(cols, rows)); setLayoutCols(cols); setError(''); setUndoStack([]); setFresh(null); setHistory([])
   }
 
-  // The rack always matches the hand: new tiles land after the last one, tiles you placed stay put.
-  const me = game?.players[HUMAN]
-  const tileMap = useMemo(() => new Map((me?.hand ?? []).map((t) => [t.id, t])), [me])
-  const view = useMemo(() => syncRack(rack, (me?.hand ?? []).map((t) => t.id)), [rack, me])
   const groups = useMemo(() => groupsOf(view, cols), [view, cols])
 
   const play = (move: Move, player = HUMAN): boolean => {
@@ -193,6 +207,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   }
 
   const undo = () => {
+    if (online) { online.undo(); setSelected([]); setError(''); return }
     const prev = undoStack.at(-1)
     if (!prev) return
     setUndoStack(undoStack.slice(0, -1))
@@ -209,7 +224,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
     prevGame.current = online.game
   }, [online?.game]) // eslint-disable-line
   useEffect(() => { if (online?.error) setError(online.error) }, [online?.error])
-  useEffect(() => { if (online) localStorage.setItem(rackKey(online.code), JSON.stringify(rack)) }, [rack]) // eslint-disable-line
+  useEffect(() => { if (online) localStorage.setItem(rackKey(online.code), JSON.stringify({ rack, cols: layoutCols })) }, [rack, layoutCols]) // eslint-disable-line
 
   // Bots take their turns one move at a time so you can follow along.
   useEffect(() => {
@@ -517,7 +532,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
       {!canOpen && canAct && me.opened && validGroups.length > 0 && <button className="primary open-btn" onClick={meldAll}>{t('meldDown', { n: validIds.size })}</button>}
       {/* Landscape has no status row: refusals and Undo float over the table instead. */}
       {error && <div className="err-float">{tr(error)}</div>}
-      {myTurn && undoStack.length > 0 && <button className="undo-float" onClick={undo}>{t('undo')}</button>}
+      {myTurn && (online ? online.canUndo : undoStack.length > 0) && <button className="undo-float" onClick={undo}>{t('undo')}</button>}
       </div>
 
       <section className={'mine' + (myTurn ? ' my-turn' : '')}>

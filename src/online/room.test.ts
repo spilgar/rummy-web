@@ -54,6 +54,28 @@ describe('room', () => {
     expect(room.data.game!.current).toBe(other)
   })
 
+  it('lets a player take back a discard they cannot use, and nothing else', () => {
+    const { room } = joined()
+    room.handle(0, { type: 'start' })
+    const first = room.data.game!.current
+    const second = (first + 1) % 2
+    room.handle(first, { type: 'move', move: { type: 'discard', tile: room.data.game!.players[first].hand[0].id } })
+    expect(room.viewFor(second, [true, true])).toMatchObject({ canUndo: false })
+    const before = room.data.game!
+    expect(room.handle(second, { type: 'move', move: { type: 'takeDiscard' } })).toBeNull()
+    // The house rule still holds: the taken tile must be used before discarding.
+    expect(room.handle(second, { type: 'move', move: { type: 'discard', tile: before.players[second].hand[0].id } })).toBe(code('err.mustUse'))
+    expect(room.viewFor(second, [true, true])).toMatchObject({ canUndo: true })
+    expect(room.viewFor(first, [true, true])).toMatchObject({ canUndo: false })
+    expect(JSON.stringify(room.viewFor(first, [true, true]))).not.toContain('"undo"')
+    expect(room.handle(first, { type: 'undo' })).toBe(code('err.notTurn'))
+    expect(room.handle(second, { type: 'undo' })).toBeNull()
+    expect(room.data.game).toEqual(before)
+    // A stock draw shows a hidden tile, so it is final.
+    room.handle(second, { type: 'move', move: { type: 'draw' } })
+    expect(room.handle(second, { type: 'undo' })).toBe(code('on.notNow'))
+  })
+
   it('bots play to the end of a round', () => {
     const room = new Room(newRoom('B', 3))
     room.join('Ana')

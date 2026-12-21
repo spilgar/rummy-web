@@ -18,34 +18,84 @@ export type Rack = (number | null)[]
 
 export const emptyRack = (cols = COLS, rows = ROWS): Rack => Array<number | null>(cols * rows).fill(null)
 
-/**
- * Make the rack match the hand: tiles that left the hand are removed, new tiles
- * go to the first free slot after the last tile (or any free slot if that is full).
- * Tiles already on the rack never move.
- */
-/** Re-lay a rack with a different number of columns, row by row. Tiles that no longer fit in their row move to the nearest free slot. */
-export function reflowRack(rack: Rack, fromCols: number, toCols: number, toRows = ROWS): Rack {
-  if (fromCols === toCols && rack.length === toCols * toRows) return rack
-  const rows = Math.ceil(rack.length / fromCols) // a hand bigger than the board adds slots at the end
-  const next = emptyRack(toCols, toRows)
-  const spill: number[] = []
-  for (let r = 0; r < rows; r++) {
-    for (let c = 0; c < fromCols; c++) {
-      const id = rack[r * fromCols + c] ?? null
-      if (id === null) continue
-      if (c < toCols && r < toRows) next[r * toCols + c] = id
-      else spill.push(id)
-    }
+/** Is this group of tiles a finished run or set? The rack logic only knows ids, so the caller decides. */
+export type IsMeld = (ids: number[]) => boolean
+const noMelds: IsMeld = () => false
+
+/** Free slots where a tile would touch a finished group and so break it. */
+function besideMelds(rack: Rack, cols: number, isMeld: IsMeld): Set<number> {
+  const out = new Set<number>()
+  for (const g of groupsOf(rack, cols)) {
+    if (g.ids.length < 3 || !isMeld(g.ids)) continue
+    const start = g.row * cols + g.col
+    if (g.col > 0) out.add(start - 1)
+    if (g.col + g.ids.length < cols) out.add(start + g.ids.length)
   }
-  for (const id of spill) {
-    const slot = next.indexOf(null)
-    if (slot < 0) next.push(id)
-    else next[slot] = id
-  }
-  return next
+  return out
 }
 
-export function syncRack(rack: Rack, handIds: number[]): Rack {
+/** First run of `len` free slots in one row that touches no other tile, or -1. */
+function findRoom(rack: Rack, cols: number, len: number): number {
+  const free = (row: number, col: number) => col < 0 || col >= cols || (rack[row * cols + col] ?? null) === null
+  for (let row = 0; row < Math.ceil(rack.length / cols); row++)
+    for (let col = 0; col + len <= cols; col++) {
+      let ok = true
+      for (let c = col - 1; ok && c <= col + len; c++) ok = free(row, c)
+      if (ok) return row * cols + col
+    }
+  return -1
+}
+
+/**
+ * Re-lay a rack for a different board without breaking up or joining the player's groups. Groups that
+ * still fit stay where they are; the others move, whole, to a free spot with a gap around them.
+ * When that is impossible: a board that only loses a row keeps it (the rack comes back unchanged);
+ * a new column count packs loose tiles together, and adds a row if even that is not enough.
+ */
+export function reflowRack(rack: Rack, fromCols: number, toCols: number, toRows = ROWS, isMeld: IsMeld = noMelds): Rack {
+  if (fromCols === toCols && rack.length === toCols * toRows) return rack
+  // A group longer than the new row has to be cut.
+  const groups = groupsOf(rack, fromCols).flatMap((g) => {
+    if (g.ids.length <= toCols) return [g]
+    const parts: Group[] = []
+    for (let i = 0; i < g.ids.length; i += toCols) parts.push({ ids: g.ids.slice(i, i + toCols), row: g.row, col: i ? toCols : g.col })
+    return parts
+  })
+  const put = (r: Rack, slot: number, ids: number[]) => ids.forEach((id, i) => { r[slot + i] = id })
+  const place = (r: Rack, list: Group[]) => list.every((g) => {
+    const slot = findRoom(r, toCols, g.ids.length)
+    if (slot >= 0) put(r, slot, g.ids)
+    return slot >= 0
+  })
+
+  const inPlace = emptyRack(toCols, toRows)
+  const stays = (g: Group) => g.row < toRows && g.col + g.ids.length <= toCols
+  for (const g of groups) if (stays(g)) put(inPlace, g.row * toCols + g.col, g.ids)
+  if (place(inPlace, groups.filter((g) => !stays(g)))) return inPlace
+  if (fromCols === toCols) return rack
+
+  const packed = emptyRack(toCols, toRows)
+  if (place(packed, groups)) return packed
+
+  const melds = groups.filter((g) => g.ids.length >= 3 && isMeld(g.ids))
+  const loose = groups.filter((g) => !melds.includes(g)).flatMap((g) => g.ids)
+  for (let rows = toRows; ; rows++) {
+    const next = emptyRack(toCols, rows)
+    if (!place(next, melds)) continue
+    const taken = besideMelds(next, toCols, isMeld)
+    const free = next.flatMap((id, i) => (id === null && !taken.has(i) ? [i] : []))
+    if (free.length < loose.length) continue
+    loose.forEach((id, i) => { next[free[i]] = id })
+    return next
+  }
+}
+
+/**
+ * Make the rack match the hand: tiles that left the hand are removed, new tiles go to the first free
+ * slot after the last tile (or any free slot if that is full), leaving a gap after a finished group so
+ * a drawn tile never breaks it. Tiles already on the rack never move.
+ */
+export function syncRack(rack: Rack, handIds: number[], cols = COLS, isMeld: IsMeld = noMelds): Rack {
   const inHand = new Set(handIds)
   const next = rack.map((id) => (id !== null && inHand.has(id) ? id : null))
   const placed = new Set(next.filter((id): id is number => id !== null))
@@ -53,7 +103,9 @@ export function syncRack(rack: Rack, handIds: number[]): Rack {
   next.forEach((id, i) => { if (id !== null) last = i })
   for (const id of handIds) {
     if (placed.has(id)) continue
-    let slot = next.findIndex((v, i) => i > last && v === null)
+    const beside = besideMelds(next, cols, isMeld)
+    let slot = next.findIndex((v, i) => i > last && v === null && !beside.has(i))
+    if (slot < 0) slot = next.findIndex((v, i) => v === null && !beside.has(i))
     if (slot < 0) slot = next.indexOf(null)
     if (slot < 0) { next.push(id); slot = next.length - 1 }
     next[slot] = id
