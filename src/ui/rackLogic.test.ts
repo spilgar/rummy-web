@@ -197,3 +197,36 @@ describe('discard hints', () => {
     expect(flat.filter((x) => x !== null).length).toBe(3)
   })
 })
+
+describe('finished groups survive the board changing under them', () => {
+  const isMeld = (ids: number[]) => ids.length >= 3 && ids.every((id) => Math.floor(id / 10) === Math.floor(ids[0] / 10))
+  const rackOf = (cols: number, ...rows: (number | null)[][]) => rows.flatMap((r) => [...r, ...Array<null>(cols - r.length).fill(null)])
+  const ids = (r: (number | null)[], cols: number) => groupsOf(r, cols).map((g) => g.ids)
+
+  it('moves the tiles of a lost row to free space, not into the gaps between groups', () => {
+    const r = rackOf(10, [11, 12, 13, null, 21, 22, null, 31], [41, 42], [51, 61])
+    const next = reflowRack(r, 10, 10, 2, isMeld)
+    expect(next).toHaveLength(20)
+    expect(ids(next, 10)).toEqual([[11, 12, 13], [21, 22], [31], [41, 42], [51, 61]])
+  })
+  it('keeps the row when dropping it would break up a group', () => {
+    const r = rackOf(14, [11, 12, 13, null, 21, 22, 23, null, 31, null, 32, null, 33], [41, 42])
+    expect(reflowRack(r, 14, 14, 1, isMeld)).toBe(r)
+  })
+  it('keeps every group whole when the phone rotates', () => {
+    const r = rackOf(10, [11, 12, 13, 14, null, 21, 22, 23], [31, 32, 33, null, 41, 51, 61], [71, 72, 73])
+    const wide = reflowRack(r, 10, 14, 2, isMeld)
+    expect(wide).toHaveLength(28)
+    expect(ids(wide, 14).map((g) => g.join()).sort()).toEqual(['11,12,13,14', '21,22,23', '31,32,33', '41,51,61', '71,72,73'])
+  })
+  it('packs loose tiles but never against a finished group when gaps run out', () => {
+    const r = rackOf(10, [11, 12, 13, null, 21, null, 31, null, 41, null], [51, null, 61, null, 71, null, 81, null, 91], [101, null, 111, null, 121, null, 131, null, 141])
+    const next = reflowRack(r, 10, 14, 2, isMeld)
+    expect(next.filter((x) => x !== null)).toHaveLength(16)
+    expect(ids(next, 14)).toContainEqual([11, 12, 13])
+  })
+  it('puts a drawn tile after a gap when the last tiles are a finished group', () => {
+    const next = syncRack(rackOf(10, [21, 22], [11, 12, 13]), [21, 22, 11, 12, 13, 99], 10, isMeld)
+    expect(ids(next, 10)).toEqual([[21, 22], [11, 12, 13], [99]])
+  })
+})

@@ -520,7 +520,7 @@ header .target { font-size: 13px; }
 .dialog table.board td:first-child, .dialog table.board th:first-child, .dialog .dialog-actions { background: var(--dialog, #1a2033); }
 .board .now { color: var(--accent); }
 .dialog .muted, .muted-dark { opacity: 0.75; }
-.dialog button:not(.primary):not(.pile-all) { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--edge); background: rgba(255, 255, 255, 0.09); color: var(--ink); }
+.dialog button:not(.primary):not(.pile-all):not(.tile) { min-height: 44px; padding: 0 16px; border-radius: 999px; border: 1px solid var(--edge); background: rgba(255, 255, 255, 0.09); color: var(--ink); }
 .dialog button.primary { min-height: 44px; padding: 0 20px; }
 .dialog select, .setup select { background: rgba(255, 255, 255, 0.09); color: var(--ink); border: 1px solid var(--edge); border-radius: 10px; min-height: 40px; padding: 0 10px; }
 .dialog select option, .setup select option { color: #111; }

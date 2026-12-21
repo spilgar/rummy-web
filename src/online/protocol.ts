@@ -12,6 +12,7 @@ export type ClientMsg =
   | { type: 'settings'; target: number; level: BotLevel; rules?: Partial<RuleConfig> } // host only, lobby only
   | { type: 'start' } // host only
   | { type: 'move'; move: Move }
+  | { type: 'undo' } // take back your last move this turn (not a draw or a discard)
   | { type: 'nextRound' } // host only, after a round ends
   | { type: 'newGame' } // host only, back to the lobby
 
@@ -27,5 +28,6 @@ export type ServerMsg =
       level: BotLevel
       history: number[][]
       game: GameState | null // masked for this seat
+      canUndo?: boolean // absent from servers older than the client
     }
   | { type: 'error'; message: string }

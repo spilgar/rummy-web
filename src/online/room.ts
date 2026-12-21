@@ -21,6 +21,8 @@ export interface RoomData {
   history: number[][]
   botQueue: Move[]
   seed: number
+  /** Earlier states of the current turn, for undo. Never sent to clients. Absent in rooms saved before undo existed. */
+  undo?: GameState[]
 }
 
 export const MAX_SEATS = 4
@@ -83,6 +85,7 @@ export class Room {
         if (d.seats.length < 2) return code('on.needTwo')
         d.game = newGame(d.seats.map((s) => ({ name: s.name, isBot: s.isBot })), d.seed, d.rules)
         d.started = true
+        d.undo = []
         d.history = []
         d.botQueue = []
         return null
@@ -91,7 +94,17 @@ export class Room {
         if (!d.game || d.game.phase === 'roundOver') return code('on.noRound')
         const r = applyMove(d.game, seat, msg.move)
         if (!r.ok) return r.error
+        // A draw shows a hidden tile and a discard ends the turn, so neither can be taken back.
+        d.undo = msg.move.type === 'draw' || msg.move.type === 'discard' ? [] : [...(d.undo ?? []), d.game]
         this.setGame(r.state)
+        return null
+      }
+      case 'undo': {
+        if (!d.game || d.game.phase === 'roundOver') return code('on.noRound')
+        if (seat !== d.game.current) return code('err.notTurn')
+        const prev = d.undo?.pop()
+        if (!prev) return code('on.notNow')
+        this.setGame(prev)
         return null
       }
       case 'nextRound': {
@@ -102,7 +115,7 @@ export class Room {
       }
       case 'newGame': {
         if (!isHost) return code('on.hostThat')
-        d.started = false; d.game = null; d.history = []; d.botQueue = []
+        d.started = false; d.game = null; d.history = []; d.botQueue = []; d.undo = []
         return null
       }
       default:
@@ -155,6 +168,7 @@ export class Room {
       type: 'state', seat, host: d.host, started: d.started, target: d.target, level: d.level, history: d.history,
       lobby: d.seats.map((s, i) => ({ name: s.name, isBot: s.isBot, connected: s.isBot || !!connected[i] })),
       game: d.game ? maskFor(d.game, seat) : null,
+      canUndo: !!d.undo?.length && d.game?.current === seat,
     }
   }
 }
