@@ -201,6 +201,9 @@ body.dragging-tile { overflow: hidden; touch-action: none; user-select: none; -w
 .drop-ok { outline: 3px solid var(--ok); background: rgba(73, 201, 133, .22); }
 .drop-bad { outline: 3px solid #e0675c; background: rgba(224, 103, 92, .2); }
 .rack-zone { border-radius: 12px; }
+/* Discarding ends the turn: blue, never the green of a meld. */
+:root { --discard: #6aa8ff; }
+.drop-discard { outline: 3px solid var(--discard); background: rgba(106, 168, 255, .2); }
 .rack-zone.drop-ok { outline: 3px solid var(--ok); outline-offset: 2px; }
 .rack-zone.drop-cand { outline: 2px dashed rgba(255, 210, 77, .5); outline-offset: 2px; }
 .discard-zone { border-radius: 8px; padding: 2px 4px; }
@@ -555,3 +558,9 @@ header .target { font-size: 13px; }
 .chip-row > b { margin-right: 2px; }
 .chip { padding: 2px 9px; border-radius: 999px; background: rgba(255, 255, 255, 0.09); border: 1px solid var(--edge); opacity: 0.9; }
 .result-btn { z-index: 12; }
+
+/* Refusals: above the Deschide / Coboară and Undo buttons, and gone after a few seconds (ERROR_MS in App.tsx). */
+.middle-wrap > .err-float { bottom: 72px; width: max-content; max-width: min(92%, 440px); text-align: center; animation: err-fade 5s ease-out forwards; }
+@media (max-width: 640px) and (orientation: portrait) { .middle-wrap > .err-float { bottom: 100px; } }
+@media (orientation: landscape) and (max-height: 520px) { .middle-wrap > .err-float { bottom: 52px; } }
+@keyframes err-fade { 0%, 88% { opacity: 1; } 100% { opacity: 0; } }

@@ -65,9 +65,6 @@ const en = {
   'ui.wait': 'Wait for your turn.',
   'ui.oneTileDiscard': 'Drop one tile on the discard pile.',
   'ui.noMeld': 'No such meld.',
-  'ui.openNeeds': 'Opening needs {pts} points; you have {have}.',
-  'ui.openNeedsRun': 'Opening needs {pts} points and a run; you have {have}.',
-  'ui.dragGroup': 'Drag a tile from a green-edged group, or select the tiles of a meld first.',
   'ui.clickOne': 'Click exactly one tile to discard.',
   'ui.clickTiles': 'Click tile(s) in your hand first.',
 

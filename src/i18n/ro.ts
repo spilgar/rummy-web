@@ -61,9 +61,6 @@ const ro: Record<Key, string> = {
   'ui.wait': 'Așteaptă-ți rândul.',
   'ui.oneTileDiscard': 'Pune o singură piesă pe grămada de aruncate.',
   'ui.noMeld': 'Combinația nu există.',
-  'ui.openNeeds': 'Pentru deschidere ai nevoie de {pts} puncte; ai {have}.',
-  'ui.openNeedsRun': 'Pentru deschidere ai nevoie de {pts} puncte și o serie; ai {have}.',
-  'ui.dragGroup': 'Trage o piesă dintr-un grup cu margine verde sau selectează mai întâi piesele combinației.',
   'ui.clickOne': 'Alege exact o piesă de aruncat.',
   'ui.clickTiles': 'Alege mai întâi piese din mână.',
 

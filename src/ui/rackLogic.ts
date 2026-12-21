@@ -177,6 +177,26 @@ export function groupsOf(rack: Rack, cols = COLS): Group[] {
   return out
 }
 
+export interface ReadyGroup { ids: number[]; value: number; run: boolean }
+
+/**
+ * Which finished groups can go down together: as many tiles as possible while keeping `keep` in hand
+ * and reaching `minValue` (with a run, if needed). Prefers a choice that uses the tile you must play.
+ */
+export function pickGroups(groups: ReadyGroup[], o: { handSize: number; keep: number; minValue: number; needsRun: boolean; mustUse: number | null }): ReadyGroup[] {
+  let best: ReadyGroup[] = []
+  let bestScore = 0
+  for (let mask = 1; mask < 1 << groups.length; mask++) {
+    const pick = groups.filter((_, i) => mask & (1 << i))
+    const ids = pick.flatMap((g) => g.ids)
+    const value = pick.reduce((n, g) => n + g.value, 0)
+    if (o.handSize - ids.length < o.keep || value < o.minValue || (o.needsRun && !pick.some((g) => g.run))) continue
+    const score = ids.length * 1000 + value + (o.mustUse !== null && ids.includes(o.mustUse) ? 1e6 : 0)
+    if (score > bestScore) { best = pick; bestScore = score }
+  }
+  return best
+}
+
 export type SortMode = 'runs' | 'sets'
 
 /**

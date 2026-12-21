@@ -7,7 +7,7 @@ import { type Tile, isJoker } from '../engine/tiles'
 import { TileView } from './TileView'
 import { RackBoard } from './Rack'
 import { TOUCH_LIFT, buzz, ghostPos, ghostTransform, moveGhost, overRack, trackPointer } from './drag'
-import { COLS, ROWS, TALL_ROWS, WIDE_COLS, type IsMeld, type Rack, autoSort, emptyRack, groupsOf, reflowRack, syncRack } from './rackLogic'
+import { COLS, ROWS, TALL_ROWS, WIDE_COLS, type IsMeld, type Rack, autoSort, emptyRack, groupsOf, pickGroups, reflowRack, syncRack } from './rackLogic'
 import { RulesDialog } from './RulesDialog'
 import { Confetti } from './Confetti'
 import { sfx, soundOn, setSoundOn } from './sound'
@@ -19,6 +19,8 @@ import { DiscardsSheet } from './DiscardsSheet'
 // Phones in landscape and desktop-sized windows have room for 14 slots per rack row.
 /** How many of the newest discards stay on the table; the rest are one tap away in the Discards sheet. */
 const STRIP = 8
+/** How long a refusal stays on screen; matches the err-fade animation. */
+const ERROR_MS = 5000
 const LANDSCAPE_Q = '(orientation: landscape) and (max-height: 520px), (min-width: 900px)'
 
 /** Wiring for an online game: the server's masked game view plus ways to act on it. */
@@ -28,6 +30,8 @@ export interface Online {
   target: number
   history: number[][]
   error: string
+  /** Goes up with every refusal, so the same message twice in a row still shows. */
+  errorCount: number
   isHost: boolean
   /** Per seat: is that player's connection up? */
   connected: boolean[]
@@ -96,7 +100,14 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
     return reflowRack(s.rack.map((id) => (id !== null && hand.includes(id) ? id : null)), s.cols, cols, rows, isMeld)
   }) // where the player has put each tile
   const [selected, setSelected] = useState<number[]>([])
-  const [error, setError] = useState('')
+  // Why a move was refused. Fades by itself; `n` restarts the fade when the same message comes twice.
+  const [error, setErrorState] = useState({ text: '', n: 0 })
+  const setError = (text: string) => setErrorState((e) => (text || e.text ? { text, n: e.n + 1 } : e))
+  useEffect(() => {
+    if (!error.text) return
+    const id = setTimeout(() => setError(''), ERROR_MS)
+    return () => clearTimeout(id)
+  }, [error])
   const botRun = useRef(0)
   // Undo: states from earlier in your current turn, after the stock draw (which is hidden information).
   const [undoStack, setUndoStack] = useState<GameState[]>(saved?.undo ?? [])
@@ -223,7 +234,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
     if (prev && prev.round === online.game.round && prev.log.length < online.game.log.length) flash(prev, online.game, prev.current)
     prevGame.current = online.game
   }, [online?.game]) // eslint-disable-line
-  useEffect(() => { if (online?.error) setError(online.error) }, [online?.error])
+  useEffect(() => { if (online?.error) setError(online.error) }, [online?.error, online?.errorCount])
   useEffect(() => { if (online) localStorage.setItem(rackKey(online.code), JSON.stringify({ rack, cols: layoutCols })) }, [rack, layoutCols]) // eslint-disable-line
 
   // Bots take their turns one move at a time so you can follow along.
@@ -339,33 +350,56 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
     return { g, a, value: a ? openingValue(a) : 0 }
   })
   const validGroups = info.filter((i) => i.a)
-  const openTotal = validGroups.reduce((n, i) => n + i.value, 0)
-  const hasRun = validGroups.some((i) => i.a!.kind === 'run')
-  const canOpen = canAct && !me.opened && openTotal >= game.rules.openingPoints && (!game.rules.openingNeedsRun || hasRun)
+  // What the Deschide / Coboară button would put down: every finished group the rules allow right now,
+  // holding one back when you would be left with too few tiles.
+  const ready = canAct ? pickGroups(validGroups.map((i) => ({ ids: i.g.ids, value: i.value, run: i.a!.kind === 'run' })), {
+    handSize: me.hand.length,
+    keep: me.opened && !game.turn.openedThisTurn ? 1 : 2,
+    minValue: me.opened ? 0 : game.rules.openingPoints,
+    needsRun: !me.opened && game.rules.openingNeedsRun,
+    mustUse: owedDiscard ? game.turn.tookDiscard : null,
+  }) : []
+  const openTotal = ready.reduce((n, g) => n + g.value, 0)
+  const canOpen = !me.opened && ready.length > 0
 
   // Tiles in a valid run or set get a green edge on the rack.
   const validIds = new Set(validGroups.flatMap((i) => i.g.ids))
 
-  /** Meld every valid group on the rack, one after the other, stopping at the first the rules refuse. */
-  const meldAll = () => {
-    if (online) { for (const i of validGroups) online.send({ type: 'meld', tiles: i.g.ids }); return }
+  const meldMoves = (melds: number[][]): Move[] => (me.opened ? melds.map((tiles) => ({ type: 'meld', tiles })) : [{ type: 'open', melds }])
+  /** Try moves one after the other: the state after all of them, or why one is refused. */
+  const tryAll = (moves: Move[]): { state: GameState } | { error: string } => {
     let s = game
-    for (const i of validGroups) {
-      const r = applyMove(s, HUMAN, { type: 'meld', tiles: i.g.ids })
-      if (!r.ok) { setError(r.error); break }
+    for (const m of moves) {
+      const r = applyMove(s, HUMAN, m)
+      if (!r.ok) return { error: r.error }
       s = r.state
     }
-    if (s !== game) { setUndoStack((u) => [...u, game]); flash(game, s, HUMAN); setGame(s); setSelected([]); if (s.log.length > game.log.length) setError('') }
+    return { state: s }
   }
-  /** What dropping these tiles on a zone would do: one move, or why not. */
-  const planDrop = (target: string, ids: number[]): { move: Move } | { error: string } => {
+  /** Play several moves as one step: all of them or none, with a single Undo offline. */
+  const playAll = (moves: Move[]) => {
+    if (moves.length === 1) { play(moves[0]); return }
+    const r = tryAll(moves)
+    if ('error' in r) { setError(r.error); return }
+    setSelected([]); setError('')
+    if (online) { for (const m of moves) online.send(m); return }
+    setUndoStack((u) => [...u, game]); flash(game, r.state, HUMAN); setGame(r.state)
+  }
+  /** The melds in a set of dragged tiles: one meld, or several whole green groups. Null if any tile is left over. */
+  const meldsIn = (ids: number[]): number[][] | null => {
+    if (arrangeTiles(ids.map((id) => tileMap.get(id)!))) return [ids]
+    const whole = validGroups.map((i) => i.g.ids).filter((g) => g.every((id) => ids.includes(id)))
+    return whole.length && whole.flat().length === ids.length ? whole : null
+  }
+  /** What dropping these tiles on a zone would do: the moves, or why not. */
+  const planDrop = (target: string, ids: number[]): { moves: Move[] } | { error: string } => {
     if (!canAct) return { error: msg(myTurn ? 'ui.drawFirst' : 'ui.wait') }
     const attempt = (m: Move) => { const r = applyMove(game, HUMAN, m); return r.ok ? null : r.error }
     // One tile dropped on the table (anywhere that isn't a meld) is a discard; two or more open or meld.
     if (target === 'table' && ids.length === 1) {
       const m: Move = { type: 'discard', tile: ids[0] }
       const err = attempt(m)
-      return err ? { error: err } : { move: m }
+      return err ? { error: err } : { moves: [m] }
     }
     if (target.startsWith('meld:')) {
       const meldId = +target.slice(5)
@@ -373,34 +407,33 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
       if (!meld) return { error: msg('ui.noMeld') }
       const add: Move = { type: 'add', meldId, tiles: ids }
       const err = attempt(add)
-      if (!err) return { move: add }
+      if (!err) return { moves: [add] }
       if (ids.length === 1 && meld.slots.some((sl) => isJoker(sl.tile))) {
         const swap: Move = { type: 'swapJoker', meldId, tile: ids[0] }
-        if (!attempt(swap)) return { move: swap }
+        if (!attempt(swap)) return { moves: [swap] }
       }
       return { error: err }
     }
-    // Dropped on the table: open, or meld the group the tile belongs to (or the selected tiles).
-    if (!me.opened) {
-      if (!canOpen) return { error: msg(game.rules.openingNeedsRun ? 'ui.openNeedsRun' : 'ui.openNeeds', { pts: game.rules.openingPoints, have: openTotal }) }
-      return { move: { type: 'open', melds: validGroups.map((i) => i.g.ids) } }
-    }
-    const group = ids.length > 1 ? ids : validGroups.find((i) => i.g.ids.includes(ids[0]))?.g.ids
-    if (!group) return { error: msg('ui.dragGroup') }
-    const m: Move = { type: 'meld', tiles: group }
-    const err = attempt(m)
-    return err ? { error: err } : { move: m }
+    // Several tiles on the table: open with, or meld, exactly those tiles and nothing else.
+    const melds = meldsIn(ids)
+    if (!melds) return { error: msg('err.notValid') }
+    const moves = meldMoves(melds)
+    const r = tryAll(moves)
+    return 'error' in r ? r : { moves }
   }
   const dropOut = (target: string, ids: number[]) => {
     const plan = planDrop(target, ids)
     if ('error' in plan) { setError(plan.error); buzz(30); return }
-    play(plan.move)
+    playAll(plan.moves)
     buzz(14)
   }
   const dropState = (zone: string) => {
     if (!dragView || dragView.pile) return ''
     if (dragView.target !== zone) return ' drop-cand'
-    return 'error' in planDrop(zone, dragView.ids) ? ' drop-cand drop-bad' : ' drop-cand drop-ok'
+    const plan = planDrop(zone, dragView.ids)
+    if ('error' in plan) return ' drop-cand drop-bad'
+    // A discard ends your turn for good, so it must not look like a meld.
+    return plan.moves[0].type === 'discard' ? ' drop-cand drop-discard' : ' drop-cand drop-ok'
   }
 
   /** Drag the stock (draw) or the top discard (take it) onto the rack. A tap still works too. */
@@ -422,7 +455,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   }
 
   const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
-  const open = () => play({ type: 'open', melds: validGroups.map((i) => i.g.ids) })
+  const meldReady = () => playAll(meldMoves(ready.map((g) => g.ids)))
   const discard = () => {
     if (selected.length !== 1) return setError(msg('ui.clickOne'))
     play({ type: 'discard', tile: selected[0] })
@@ -528,10 +561,10 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
           })}
         </div>
       </section>
-      {canOpen && <button className="primary open-btn" onClick={open}>{t('open', { n: openTotal })}</button>}
-      {!canOpen && canAct && me.opened && validGroups.length > 0 && <button className="primary open-btn" onClick={meldAll}>{t('meldDown', { n: validIds.size })}</button>}
+      {canOpen && <button className="primary open-btn" onClick={meldReady}>{t('open', { n: openTotal })}</button>}
+      {me.opened && ready.length > 0 && <button className="primary open-btn" onClick={meldReady}>{t('meldDown', { n: ready.flatMap((g) => g.ids).length })}</button>}
       {/* Landscape has no status row: refusals and Undo float over the table instead. */}
-      {error && <div className="err-float">{tr(error)}</div>}
+      {error.text && <div key={error.n} className="err-float" role="alert">{tr(error.text)}</div>}
       {myTurn && (online ? online.canUndo : undoStack.length > 0) && <button className="undo-float" onClick={undo}>{t('undo')}</button>}
       </div>
 

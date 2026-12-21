@@ -29,7 +29,7 @@ export function OnlineApp({ code, leave }: { code: string; leave: () => void }) 
 
 function Room({ code, name, leave }: { code: string; name: string; leave: () => void }) {
   useLang()
-  const { view, conn, error, fatal, send } = useRoom(code, name)
+  const { view, conn, error, errorCount, fatal, send } = useRoom(code, name)
   const [copied, setCopied] = useState(false)
   useEffect(() => { if (copied) { const t = setTimeout(() => setCopied(false), 1500); return () => clearTimeout(t) } }, [copied])
 
@@ -44,7 +44,7 @@ function Room({ code, name, leave }: { code: string; name: string; leave: () => 
       <>
         {banner}
         <App online={{
-          game: view.game, seat: view.seat, target: view.target, history: view.history, error, isHost, connected: view.lobby.map((l) => l.connected), code,
+          game: view.game, seat: view.seat, target: view.target, history: view.history, error, errorCount, isHost, connected: view.lobby.map((l) => l.connected), code,
           send: (move) => send({ type: 'move', move }),
           canUndo: !!view.canUndo,
           undo: () => send({ type: 'undo' }),
