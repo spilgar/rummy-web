@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { Tile } from '../engine/tiles'
-import { COLS, WIDE_COLS, reflowRack, autoSort, emptyRack, groupsOf, moveTile, syncRack } from './rackLogic'
+import { COLS, WIDE_COLS, reflowRack, autoSort, emptyRack, groupsOf, moveTile, pickGroups, syncRack } from './rackLogic'
 
 const tile = (id: number, color: Tile['color'], num: number | null): Tile => ({ id, color, num })
 
@@ -228,5 +228,27 @@ describe('finished groups survive the board changing under them', () => {
   it('puts a drawn tile after a gap when the last tiles are a finished group', () => {
     const next = syncRack(rackOf(10, [21, 22], [11, 12, 13]), [21, 22, 11, 12, 13, 99], 10, isMeld)
     expect(ids(next, 10)).toEqual([[21, 22], [11, 12, 13], [99]])
+  })
+})
+
+describe('pickGroups', () => {
+  const g = (ids: number[], value: number, run = false) => ({ ids, value, run })
+  const opening = { keep: 2, minValue: 45, needsRun: true, mustUse: null }
+  const melding = { keep: 1, minValue: 0, needsRun: false, mustUse: null }
+  it('takes every group when enough tiles stay in hand', () => {
+    expect(pickGroups([g([1, 2, 3], 30, true), g([4, 5, 6], 30)], { ...opening, handSize: 15 })).toHaveLength(2)
+  })
+  it('holds a group back rather than leave too few tiles', () => {
+    const picked = pickGroups([g([1, 2, 3], 15), g([4, 5, 6, 7], 20)], { ...melding, handSize: 7 })
+    expect(picked.map((x) => x.ids)).toEqual([[4, 5, 6, 7]])
+  })
+  it('offers nothing without enough points, without a run, or with nothing left to discard', () => {
+    expect(pickGroups([g([1, 2, 3], 30, true)], { ...opening, handSize: 15 })).toEqual([])
+    expect(pickGroups([g([1, 2, 3], 75)], { ...opening, handSize: 15 })).toEqual([])
+    expect(pickGroups([g([1, 2, 3], 15)], { ...melding, handSize: 3 })).toEqual([])
+  })
+  it('keeps the group with the discard you must use', () => {
+    const picked = pickGroups([g([1, 2, 3], 15), g([4, 5, 6, 7], 20)], { ...melding, handSize: 7, mustUse: 2 })
+    expect(picked.map((x) => x.ids)).toEqual([[1, 2, 3]])
   })
 })

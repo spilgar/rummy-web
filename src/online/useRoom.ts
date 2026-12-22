@@ -22,6 +22,7 @@ export function useRoom(code: string, name: string) {
   const [view, setView] = useState<RoomView | null>(null)
   const [conn, setConn] = useState<'connecting' | 'open' | 'closed'>('connecting')
   const [error, setError] = useState('')
+  const [errorCount, setErrorCount] = useState(0)
   const [fatal, setFatal] = useState('')
   const ws = useRef<WebSocket | null>(null)
   const nameRef = useRef(name)
@@ -51,7 +52,7 @@ export function useRoom(code: string, name: string) {
         } else if (m.type === 'error') {
           // Before we have a seat, an error means we can't join this room.
           if (!localStorage.getItem(tokenKey)) setFatal(m.message)
-          setError(m.message)
+          setError(m.message); setErrorCount((n) => n + 1)
         }
       }
       s.onclose = () => {
@@ -68,5 +69,5 @@ export function useRoom(code: string, name: string) {
   }, [code])
 
   const send = useCallback((m: ClientMsg) => { if (ws.current?.readyState === 1) ws.current.send(JSON.stringify(m)) }, [])
-  return { view, conn, error, fatal, send, clearError: () => setError('') }
+  return { view, conn, error, errorCount, fatal, send, clearError: () => setError('') }
 }
