@@ -4,11 +4,15 @@ import { App } from './App'
 import { OnlineApp } from './OnlineApp'
 import { newCode, serverUrl } from '../online/useRoom'
 import { UpdateNotice } from './UpdateNotice'
+import { useLang } from '../i18n'
 import './rummy45.css'
+
+import './theme'
 
 const roomFromHash = () => location.hash.match(/room=([A-Z0-9]{4,8})/i)?.[1].toUpperCase() ?? null
 
 function Root() {
+  useLang()
   const [code, setCode] = useState(roomFromHash)
   useEffect(() => {
     const on = () => setCode(roomFromHash())

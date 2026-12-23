@@ -1,10 +1,12 @@
 import { useEffect, useState } from 'react'
+import { t, useLang } from '../i18n'
 
 // Checks for a newer release whenever the app comes back to the foreground (an iPhone Home Screen app
 // stays paused in the background, so it never reloads by itself). It only shows a button: the page is
 // never reloaded in the middle of a hand.
 export function UpdateNotice() {
   const [stale, setStale] = useState(false)
+  useLang()
   useEffect(() => {
     if (!import.meta.env.PROD) return
     let last = 0
@@ -27,5 +29,5 @@ export function UpdateNotice() {
     return () => { document.removeEventListener('visibilitychange', check); removeEventListener('focus', check); removeEventListener('online', check); clearInterval(timer) }
   }, [])
   if (!stale) return null
-  return <button className="update-btn" onClick={() => location.reload()}>↻ Versiune nouă</button>
+  return <button className="update-btn" onClick={() => location.reload()}>↻ {t('update.new')}</button>
 }

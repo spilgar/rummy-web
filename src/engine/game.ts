@@ -1,6 +1,7 @@
 // The game itself: state, moves and scoring. Pure functions only, so the same
 // code can run in the browser, in tests, in a bot, or later on a server.
 
+import { msg, type Params } from '../i18n/msg'
 import { type Tile, faceValue, isJoker, makeTiles, shuffle, tileLabel } from './tiles'
 import { type MeldKind, type Slot, arrange, arrangeTiles, matchesSlot, openingValue, pinned } from './melds'
 
@@ -95,6 +96,8 @@ export type Move =
   | { type: 'swapJoker'; meldId: number; tile: number }
   | { type: 'discard'; tile: number }
 
+const kinds = (k: string) => ({ kind: msg(`kind.${k}`), kindDef: msg(`kindDef.${k}`), kindIndef: msg(`kindIndef.${k}`) })
+
 export type MoveResult = { ok: true; state: GameState } | { ok: false; error: string }
 
 export function newGame(names: { name: string; isBot: boolean }[], seed: number, rules = DEFAULT_RULES): GameState {
@@ -133,7 +136,7 @@ export function deal(prev: GameState): GameState {
     turn: { openedThisTurn: false, tookDiscard: null },
     nextMeldId: 1,
     seed,
-    log: [`Round ${prev.round + 1}. Trump is ${tileLabel(trump)}${double ? ' (double round)' : ''}. ${players[first].name} starts.`],
+    log: [msg('log.round', { n: prev.round + 1, trump: tileLabel(trump), dbl: double ? msg('log.dbl') : '', p: players[first].name })],
     result: null,
   }
 }
@@ -155,135 +158,135 @@ function takeFromHand(hand: Tile[], ids: number[]): { tiles: Tile[]; rest: Tile[
 const minKeep = (s: GameState) => (s.turn.openedThisTurn ? 2 : 1)
 
 export function applyMove(state: GameState, player: number, move: Move): MoveResult {
-  if (state.phase === 'roundOver') return fail('The round is over.')
-  if (player !== state.current) return fail('Not your turn.')
+  if (state.phase === 'roundOver') return fail(msg('err.over'))
+  if (player !== state.current) return fail(msg('err.notTurn'))
   const s: GameState = structuredClone(state)
   const me = s.players[player]
-  const say = (msg: string) => s.log.push(`${me.name} ${msg}`)
+  const say = (key: string, params: Params = {}) => s.log.push(msg(key, { p: me.name, ...params }))
 
   switch (move.type) {
     case 'draw': {
-      if (s.phase !== 'draw') return fail('You already drew this turn.')
+      if (s.phase !== 'draw') return fail(msg('err.drewAlready'))
       const t = s.stock.pop()
-      if (!t) return fail('The stock is empty.')
+      if (!t) return fail(msg('err.stockEmpty'))
       me.hand.push(t)
       s.phase = 'play'
-      say('draws from the stock.')
+      say('log.draw')
       return { ok: true, state: s }
     }
 
     case 'takeDiscard': {
-      if (s.phase !== 'draw') return fail('You already drew this turn.')
-      if (s.rules.takeDiscard === 'opened' && !me.opened) return fail('You can take the discard only after you have opened.')
-      if (!s.discard.length) return fail('The discard pile is empty.')
+      if (s.phase !== 'draw') return fail(msg('err.drewAlready'))
+      if (s.rules.takeDiscard === 'opened' && !me.opened) return fail(msg('err.takeOpened'))
+      if (!s.discard.length) return fail(msg('err.discardEmpty'))
       const index = move.index ?? s.discard.length - 1
-      if (!Number.isInteger(index) || index < 0 || index >= s.discard.length) return fail('No such discard.')
+      if (!Number.isInteger(index) || index < 0 || index >= s.discard.length) return fail(msg('err.noDiscard'))
       const last = s.discard.length - 1
-      if (s.rules.takeDiscard !== 'meld' && index !== last) return fail('You can only take the last discard.')
+      if (s.rules.takeDiscard !== 'meld' && index !== last) return fail(msg('err.onlyLast'))
       if (s.rules.takeDiscard === 'meld') {
-        if (!me.opened && index !== last) return fail('Before you open you can only take the last discard.')
-        if (me.opened && index === 0 && last > 0) return fail("You can't take the first discard of the round.")
+        if (!me.opened && index !== last) return fail(msg('err.onlyLastBefore'))
+        if (me.opened && index === 0 && last > 0) return fail(msg('err.firstDiscard'))
       }
       const taken = s.discard.splice(index)
       const t = taken[0]
       me.hand.push(...taken)
       s.phase = 'play'
       s.turn.tookDiscard = t.id
-      say(taken.length > 1 ? `takes ${tileLabel(t)} and ${taken.length - 1} more from the discards.` : `takes ${tileLabel(t)} from the discards.`)
+      if (taken.length > 1) say('log.takeN', { tile: tileLabel(t), more: taken.length - 1 }); else say('log.take1', { tile: tileLabel(t) })
       return { ok: true, state: s }
     }
 
     case 'open': {
-      if (s.phase !== 'play') return fail('Draw a tile first.')
-      if (me.opened) return fail('You have already opened.')
-      if (move.melds.length === 0) return fail('Add at least one meld.')
+      if (s.phase !== 'play') return fail(msg('err.drawFirst'))
+      if (me.opened) return fail(msg('err.alreadyOpened'))
+      if (move.melds.length === 0) return fail(msg('err.addOne'))
       const all = move.melds.flat()
       const taken = takeFromHand(me.hand, all)
-      if (!taken) return fail('Those tiles are not all in your hand.')
+      if (!taken) return fail(msg('err.notInHand'))
       let total = 0
       let hasRun = false
       const made: TableMeld[] = []
       for (const ids of move.melds) {
         const a = arrangeTiles(ids.map((id) => taken.tiles.find((t) => t.id === id)!))
-        if (!a) return fail('One of the melds is not a valid run or set.')
+        if (!a) return fail(msg('err.badMeld'))
         total += openingValue(a)
         hasRun ||= a.kind === 'run'
         made.push({ id: s.nextMeldId++, kind: a.kind, slots: a.slots, owner: player })
       }
-      if (total < s.rules.openingPoints) return fail(`Opening needs ${s.rules.openingPoints} points; this is ${total}.`)
-      if (s.rules.openingNeedsRun && !hasRun) return fail('Opening needs at least one run.')
-      if (taken.rest.length < 2) return fail('Keep at least 2 tiles: you cannot close on the turn you open.')
+      if (total < s.rules.openingPoints) return fail(msg('err.openPoints', { n: s.rules.openingPoints, total }))
+      if (s.rules.openingNeedsRun && !hasRun) return fail(msg('err.openRun'))
+      if (taken.rest.length < 2) return fail(msg('err.keep2'))
       me.hand = taken.rest
       me.opened = true
       s.turn.openedThisTurn = true
       s.melds.push(...made)
       for (const id of all) s.placedBy[id] = player
-      say(`opens with ${total} points.`)
+      say('log.open', { n: total })
       return { ok: true, state: s }
     }
 
     case 'meld': {
-      if (s.phase !== 'play') return fail('Draw a tile first.')
-      if (!me.opened) return fail('Open first (at least ' + s.rules.openingPoints + ' points).')
+      if (s.phase !== 'play') return fail(msg('err.drawFirst'))
+      if (!me.opened) return fail(msg('err.openFirstPts', { n: s.rules.openingPoints }))
       const taken = takeFromHand(me.hand, move.tiles)
-      if (!taken) return fail('Those tiles are not all in your hand.')
+      if (!taken) return fail(msg('err.notInHand'))
       const a = arrangeTiles(taken.tiles)
-      if (!a) return fail('That is not a valid run or set.')
-      if (taken.rest.length < minKeep(s)) return fail('Keep a tile to discard.')
+      if (!a) return fail(msg('err.notValid'))
+      if (taken.rest.length < minKeep(s)) return fail(msg('err.keepOne'))
       me.hand = taken.rest
       s.melds.push({ id: s.nextMeldId++, kind: a.kind, slots: a.slots, owner: player })
       for (const id of move.tiles) s.placedBy[id] = player
-      say(`melds a ${a.kind} of ${a.slots.length}.`)
+      say('log.meld', { ...kinds(a.kind), n: a.slots.length })
       return { ok: true, state: s }
     }
 
     case 'add': {
-      if (s.phase !== 'play') return fail('Draw a tile first.')
-      if (!me.opened) return fail('Open first before adding to melds.')
+      if (s.phase !== 'play') return fail(msg('err.drawFirst'))
+      if (!me.opened) return fail(msg('err.openFirstAdd'))
       const meld = s.melds.find((m) => m.id === move.meldId)
-      if (!meld) return fail('No such meld.')
-      if (s.turn.openedThisTurn && meld.owner !== player) return fail("You can't add to other players' melds on the turn you open.")
+      if (!meld) return fail(msg('ui.noMeld'))
+      if (s.turn.openedThisTurn && meld.owner !== player) return fail(msg('err.noOthers'))
       const taken = takeFromHand(me.hand, move.tiles)
-      if (!taken || taken.tiles.length === 0) return fail('Those tiles are not all in your hand.')
+      if (!taken || taken.tiles.length === 0) return fail(msg('err.notInHand'))
       const a = arrange([...pinned(meld.slots), ...taken.tiles.map((tile) => ({ tile }))], meld.kind)
-      if (!a) return fail(`Those tiles don't fit that ${meld.kind}.`)
-      if (taken.rest.length < minKeep(s)) return fail('Keep a tile to discard.')
+      if (!a) return fail(msg('err.dontFit', kinds(meld.kind)))
+      if (taken.rest.length < minKeep(s)) return fail(msg('err.keepOne'))
       me.hand = taken.rest
       meld.slots = a.slots
       for (const id of move.tiles) s.placedBy[id] = player
-      say(`adds ${taken.tiles.map(tileLabel).join(', ')} to a ${meld.kind}.`)
+      say('log.add', { ...kinds(meld.kind), tiles: taken.tiles.map(tileLabel).join(', ') })
       return { ok: true, state: s }
     }
 
     case 'swapJoker': {
-      if (s.phase !== 'play') return fail('Draw a tile first.')
-      if (!me.opened) return fail('Open first before swapping a joker.')
+      if (s.phase !== 'play') return fail(msg('err.drawFirst'))
+      if (!me.opened) return fail(msg('err.openFirstSwap'))
       const meld = s.melds.find((m) => m.id === move.meldId)
-      if (!meld) return fail('No such meld.')
+      if (!meld) return fail(msg('ui.noMeld'))
       const tile = me.hand.find((t) => t.id === move.tile)
-      if (!tile) return fail('That tile is not in your hand.')
+      if (!tile) return fail(msg('err.tileNotInHand'))
       const slot = meld.slots.find((sl) => isJoker(sl.tile) && matchesSlot(tile, sl))
-      if (!slot) return fail('That tile does not match a joker in this meld.')
+      if (!slot) return fail(msg('err.noJokerMatch'))
       const joker = slot.tile
       slot.tile = tile
       me.hand = me.hand.filter((t) => t.id !== tile.id).concat(joker)
       delete s.placedBy[joker.id]
       s.placedBy[tile.id] = player
-      say(`swaps ${tileLabel(tile)} for a joker.`)
+      say('log.swap', { tile: tileLabel(tile) })
       return { ok: true, state: s }
     }
 
     case 'discard': {
-      if (s.phase !== 'play') return fail('Draw a tile first.')
+      if (s.phase !== 'play') return fail(msg('err.drawFirst'))
       const tile = me.hand.find((t) => t.id === move.tile)
-      if (!tile) return fail('That tile is not in your hand.')
+      if (!tile) return fail(msg('err.tileNotInHand'))
       if (s.rules.takeDiscard === 'meld' && s.turn.tookDiscard !== null && me.hand.some((t) => t.id === s.turn.tookDiscard))
-        return fail('You took the discard, so you must use it in a meld before you discard.')
-      if (s.turn.tookDiscard === tile.id && me.hand.length > 1) return fail("You can't throw back the tile you just took.")
-      if (me.hand.length === 1 && s.turn.openedThisTurn) return fail("You can't close on the turn you open.")
+        return fail(msg('err.mustUse'))
+      if (s.turn.tookDiscard === tile.id && me.hand.length > 1) return fail(msg('err.throwBack'))
+      if (me.hand.length === 1 && s.turn.openedThisTurn) return fail(msg('err.closeOpen'))
       me.hand = me.hand.filter((t) => t.id !== tile.id)
       s.discard.push(tile)
-      say(`discards ${tileLabel(tile)}.`)
+      say('log.discard', { tile: tileLabel(tile) })
       if (me.hand.length === 0) return { ok: true, state: endRound(s, player) }
       return { ok: true, state: nextTurn(s) }
     }
@@ -295,7 +298,7 @@ function nextTurn(s: GameState): GameState {
   s.phase = 'draw'
   s.turn = { openedThisTurn: false, tookDiscard: null }
   if (s.stock.length === 0) {
-    s.log.push('The stock is empty. The round ends.')
+    s.log.push(msg('log.stockEmpty'))
     return endRound(s, null)
   }
   return s
@@ -310,23 +313,23 @@ export function endRound(s: GameState, closer: number | null): GameState {
     const placed = s.melds.flatMap((m) => m.slots).filter((sl) => s.placedBy[sl.tile.id] === i)
     const melded = placed.reduce((sum, sl) => sum + faceValue(sl.tile), 0)
     let pts = melded * mult
-    if (melded) l.push(`Melded tiles: ${melded}${mult > 1 ? ' x2' : ''}`)
+    if (melded) l.push(msg(mult > 1 ? 'sc.meldedX2' : 'sc.melded', { n: melded }))
     if (!isJoker(s.trump) && placed.some((sl) => sl.tile.color === s.trump.color && sl.tile.num === s.trump.num)) {
       pts += s.rules.trumpBonus * mult
-      l.push(`Trump bonus: ${s.rules.trumpBonus * mult}`)
+      l.push(msg('sc.trump', { n: s.rules.trumpBonus * mult }))
     }
     if (closer === i) {
       pts += s.rules.closeBonus * mult
-      l.push(`Closing: ${s.rules.closeBonus * mult}`)
+      l.push(msg('sc.closing', { n: s.rules.closeBonus * mult }))
     }
     if (s.rules.handPenalty && p.hand.length) {
       const left = p.hand.reduce((sum, t) => sum + faceValue(t), 0)
       pts -= left
-      l.push(`Left in hand: -${left}`)
+      l.push(msg('sc.hand', { n: left }))
     }
     if (!p.opened && s.rules.notOpenedPenalty) {
       pts -= s.rules.notOpenedPenalty
-      l.push(`Never opened: -${s.rules.notOpenedPenalty}`)
+      l.push(msg('sc.never', { n: s.rules.notOpenedPenalty }))
     }
     points.push(pts)
     lines.push(l)
@@ -334,7 +337,7 @@ export function endRound(s: GameState, closer: number | null): GameState {
   })
   s.phase = 'roundOver'
   s.result = { closer, points, lines }
-  s.log.push(closer === null ? 'Round over, nobody closed.' : `${s.players[closer].name} closes the round!`)
+  s.log.push(closer === null ? msg('log.nobody') : msg('log.closes', { p: s.players[closer].name }))
   return s
 }
 

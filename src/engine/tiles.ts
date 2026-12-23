@@ -1,4 +1,5 @@
 // Tiles, values and a seeded shuffle. No game rules here, just the pieces.
+import { msg } from '../i18n/msg'
 
 export type Color = 'red' | 'yellow' | 'blue' | 'black'
 export const COLORS: Color[] = ['red', 'yellow', 'blue', 'black']
@@ -52,6 +53,7 @@ export function shuffle<T>(items: T[], seed: number): T[] {
   return out
 }
 
+/** A language-neutral label (see i18n/msg); the UI turns it into text with tr(). */
 export function tileLabel(t: Tile): string {
-  return t.num === null ? 'Joker' : `${t.color} ${t.num}`
+  return t.num === null ? msg('joker') : msg('tile', { color: msg(`color.${t.color}`), num: t.num })
 }

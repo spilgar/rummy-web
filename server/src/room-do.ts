@@ -3,6 +3,7 @@
 // evicted between messages, so all state is persisted to storage.
 
 import { DurableObject } from 'cloudflare:workers'
+import { msg } from '../../src/i18n/msg'
 import { Room, newRoom, type RoomData } from '../../src/online/room'
 import type { ClientMsg } from '../../src/online/protocol'
 
@@ -58,7 +59,7 @@ export class RoomDO extends DurableObject {
       if (!a) continue
       const seat = room.seatOf(a.token)
       if (seat < 0) { // removed by the host
-        ws.send(JSON.stringify({ type: 'error', message: 'You were removed from the room.' }))
+        ws.send(JSON.stringify({ type: 'error', message: msg('on.removed') }))
         ws.serializeAttachment(null)
         ws.close(4000, 'removed')
         continue
@@ -87,7 +88,7 @@ export class RoomDO extends DurableObject {
       ws.send(JSON.stringify({ type: 'welcome', token: r.token, seat: r.seat, code: room.data.code }))
       return this.afterChange()
     }
-    if (att < 0) return fail('Join first.')
+    if (att < 0) return fail(msg('on.joinFirst'))
     const err = room.handle(att, msg)
     if (err) return fail(err)
     return this.afterChange()
