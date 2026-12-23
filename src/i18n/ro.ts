@@ -185,7 +185,7 @@ const ro: Record<Key, string> = {
   'r.v1': 'de la 2 la 9 = 5 puncte', 'r.v2': 'de la 10 la 13 = 10 puncte',
   'r.v3': '1 (as) = 5 într-o serie joasă (1-2-3), 10 într-o serie înaltă (12-13-1), 25 într-un set',
   'r.v4': 'Joker = piesa pe care o înlocuiește',
-  'r.openBtn': 'Așază combinațiile pe tablă, cu un loc liber între ele. Cele valide primesc o margine verde, iar când sunt suficiente apare pe masă butonul Deschide. După ce ai deschis, butonul Coboară pune pe masă combinațiile gata făcute. În rândul în care deschizi nu poți completa combinațiile altor jucători și trebuie să păstrezi cel puțin 2 piese în mână, deci nu poți închide chiar atunci.',
+  'r.openBtn': 'Așază combinațiile pe tablă, cu un loc liber între ele. Cele valide stau pe o linie verde cu punctele lor; trage linia pe masă ca să cobori toată combinația. Când sunt suficiente apare pe masă butonul Deschide. După ce ai deschis, butonul Coboară pune pe masă combinațiile gata făcute. În rândul în care deschizi nu poți completa combinațiile altor jucători și trebuie să păstrezi cel puțin 2 piese în mână, deci nu poți închide chiar atunci.',
   'r.meldsH': 'Combinații',
   'r.melds': 'O serie înseamnă 3 sau mai multe piese consecutive de aceeași culoare. Un set înseamnă 3 sau 4 piese cu același număr, de culori diferite. După deschidere poți completa orice combinație și poți schimba un joker cu piesa reală.',
   'r.discardH': 'Piesele aruncate',
