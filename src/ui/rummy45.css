@@ -610,11 +610,10 @@ header .target { font-size: 13px; }
 .meld .swap { min-height: 32px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--ok); color: #08281c; font-weight: 600; }
 .meld.can-add .tile { pointer-events: none; } /* disabled buttons swallow taps: let them reach the meld */
 
-/* Melds grouped by owner, with points per meld and per player. */
+/* Melds grouped by owner, with the player total in the header. */
 .melds { align-content: flex-start; }
 .meld-group { display: flex; flex-direction: column; gap: 3px; flex: 1 1 100%; padding: 4px 6px 6px; border-radius: 10px; background: rgba(255,255,255,.04); border-left: 3px solid rgba(255,255,255,.25); }
 .meld-group.mine { border-left-color: var(--ok); }
 .meld-group > .meld-owner { opacity: .85; }
 .meld-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.meld-pts { align-self: flex-end; font-size: 10px; line-height: 1; font-weight: 700; padding: 2px 6px; border-radius: 999px; background: rgba(0,0,0,.28); opacity: .9; }
 @media (orientation: landscape) and (max-height: 520px) { .meld-group { padding: 3px 5px 4px; gap: 2px; } .meld-row { gap: 4px; } }
