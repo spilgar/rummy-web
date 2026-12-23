@@ -641,3 +641,7 @@ header .target { font-size: 13px; }
 .rack .tile.selected { transform: translateY(-6px); }
 .rack-tile.valid .tile.selected { transform: translateY(-3px); }
 @media (orientation: landscape) and (max-height: 520px) { .rack { padding-bottom: 7px; } }
+
+/* "new version" button: in the header strip (portrait) or the top-right of the table (landscape), clear of the rack and the Dynamic Island */
+.update-btn { position: fixed; z-index: 40; top: 12px; right: 60px; padding: 5px 10px; border: 0; border-radius: 999px; background: #2563eb; color: #fff; font: inherit; font-size: 13px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.4); cursor: pointer; }
+@media (orientation: landscape) and (max-height: 600px) { .update-btn { top: 52px; right: max(10px, env(safe-area-inset-right)); padding: 6px 12px; } }

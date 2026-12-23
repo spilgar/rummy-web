@@ -14,6 +14,7 @@ self.addEventListener('fetch', (e) => {
   const req = e.request
   const url = new URL(req.url)
   if (req.method !== 'GET' || url.origin !== location.origin) return
+  if (url.pathname.endsWith('/version.json')) return // always live: it is how the page learns about a new release
   if (req.mode === 'navigate') {
     e.respondWith(
       fetch(req).then((res) => { const copy = res.clone(); caches.open(CACHE).then((c) => c.put(SHELL, copy)); return res })

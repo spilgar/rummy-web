@@ -17,6 +17,7 @@ const en = {
   'takeDiscard': 'Taking from the discard',
   'take.meld': 'House rule: must meld it', 'take.opened': 'Only after you have opened', 'take.always': 'Anyone, no strings attached',
   'handPenalty': 'Subtract tiles left in hand',
+  'update.new': 'Update available',
   'deal': 'Deal',
   'playOnline': 'Play with friends online',
 
