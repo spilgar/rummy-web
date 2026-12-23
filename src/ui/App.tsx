@@ -543,19 +543,32 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
           </div>
         </div>
         <div className="melds">
-          {game.melds.map((m) => {
-            const hasJoker = m.slots.some((s) => isJoker(s.tile))
-            const canSwap = canAct && me.opened && selected.length === 1 && hasJoker && applyMove(game, HUMAN, { type: 'swapJoker', meldId: m.id, tile: selected[0] }).ok
-            const canAdd = fitIds.has(m.id)
+          {game.players.map((pl, owner) => {
+            const mine = game.melds.filter((m) => m.owner === owner)
+            if (!mine.length) return null
+            const pts = (m: (typeof mine)[number]) => openingValue(m)
+            const total = mine.reduce((sum, m) => sum + pts(m), 0)
             return (
-              <div key={m.id} className={'meld' + (canAdd || canSwap ? ' can-add' : selected.length && canAct && me.opened ? ' no-fit' : '') + dropState(`meld:${m.id}`)} data-drop={`meld:${m.id}`} onClick={canAdd ? () => add(m.id) : canSwap ? () => swap(m.id) : undefined}>
-                {m.owner !== HUMAN && <div className="meld-owner">{tr(game.players[m.owner].name)}</div>}
-                <div className="meld-tiles">
-                  {m.slots.map((s) => (
-                    <TileView key={s.tile.id} tile={s.tile} small fresh={isFresh(s.tile.id)} standsFor={isJoker(s.tile) ? tr(msg('tile', { color: msg(`color.${s.color}`), num: s.num === 14 ? 1 : s.num })) : undefined} />
-                  ))}
+              <div key={owner} className={'meld-group' + (owner === HUMAN ? ' mine' : '')}>
+                <div className="meld-owner">{owner === HUMAN ? t('you') : tr(pl.name)} · {t('ptsN', { n: total })}</div>
+                <div className="meld-row">
+                  {mine.map((m) => {
+                    const hasJoker = m.slots.some((s) => isJoker(s.tile))
+                    const canSwap = canAct && me.opened && selected.length === 1 && hasJoker && applyMove(game, HUMAN, { type: 'swapJoker', meldId: m.id, tile: selected[0] }).ok
+                    const canAdd = fitIds.has(m.id)
+                    return (
+                      <div key={m.id} className={'meld' + (canAdd || canSwap ? ' can-add' : selected.length && canAct && me.opened ? ' no-fit' : '') + dropState(`meld:${m.id}`)} data-drop={`meld:${m.id}`} onClick={canAdd ? () => add(m.id) : canSwap ? () => swap(m.id) : undefined}>
+                        <div className="meld-tiles">
+                          {m.slots.map((s) => (
+                            <TileView key={s.tile.id} tile={s.tile} small fresh={isFresh(s.tile.id)} standsFor={isJoker(s.tile) ? tr(msg('tile', { color: msg(`color.${s.color}`), num: s.num === 14 ? 1 : s.num })) : undefined} />
+                          ))}
+                        </div>
+                        <div className="meld-pts">{pts(m)}</div>
+                        {canSwap && <button className="swap" onClick={(e) => { e.stopPropagation(); swap(m.id) }}>{t('swapJoker')}</button>}
+                      </div>
+                    )
+                  })}
                 </div>
-                {canSwap && <button className="swap" onClick={(e) => { e.stopPropagation(); swap(m.id) }}>{t('swapJoker')}</button>}
               </div>
             )
           })}
