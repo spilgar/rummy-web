@@ -196,7 +196,7 @@ const en = {
   'r.v1': '2 to 9 = 5 points', 'r.v2': '10 to 13 = 10 points',
   'r.v3': '1 (ace) = 5 in a low run (1-2-3), 10 in a high run (12-13-1), 25 in a set',
   'r.v4': 'Joker = the tile it replaces',
-  'r.openBtn': "Arrange melds on your rack with a gap between them. Valid ones get a green edge, and once they are enough the Open button appears on the table. After you have opened, the Meld down button puts down your finished melds. On the turn you open you can't add to other players' melds, and you must keep at least 2 tiles in hand, so you can't go out that turn.",
+  'r.openBtn': "Arrange melds on your rack with a gap between them. Valid ones stand on a green line with their points; drag that line onto the table to put down the whole meld. Once they are enough the Open button appears on the table. After you have opened, the Meld down button puts down your finished melds. On the turn you open you can't add to other players' melds, and you must keep at least 2 tiles in hand, so you can't go out that turn.",
   'r.meldsH': 'Melds',
   'r.melds': 'A run is 3 or more consecutive tiles of one colour. A set is 3 or 4 tiles of the same number in different colours. After opening you can add to any meld and swap a joker for the real tile.',
   'r.discardH': 'Discard pile',

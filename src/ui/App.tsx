@@ -362,8 +362,8 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   const openTotal = ready.reduce((n, g) => n + g.value, 0)
   const canOpen = !me.opened && ready.length > 0
 
-  // Tiles in a valid run or set get a green edge on the rack.
-  const validIds = new Set(validGroups.flatMap((i) => i.g.ids))
+  // Finished groups stand on a green ledge with their points.
+  const rackMelds = validGroups.map((i) => ({ ...i.g, value: i.value }))
 
   const meldMoves = (melds: number[][]): Move[] => (me.opened ? melds.map((tiles) => ({ type: 'meld', tiles })) : [{ type: 'open', melds }])
   /** Try moves one after the other: the state after all of them, or why one is refused. */
@@ -585,7 +585,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
           rack={view}
           tiles={tileMap}
           selected={selected}
-          validIds={validIds}
+          melds={rackMelds}
           canSelect={canAct}
           highlightId={owedDiscard ? game.turn.tookDiscard : null}
           cols={cols}

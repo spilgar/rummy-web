@@ -6,12 +6,15 @@ import { type Rack as RackSlots, moveTile } from './rackLogic'
 import { TileView } from './TileView'
 import { TAP_RADIUS, TOUCH_LIFT, buzz, dropTargetAt, lockPage, moveGhost, overRack, threshold } from './drag'
 
+/** A finished group on the rack: its tiles, where it starts and what it is worth. */
+export interface RackMeld { ids: number[]; row: number; col: number; value: number }
+
 interface Props {
   rack: RackSlots
   tiles: Map<number, Tile>
   selected: number[]
-  /** Tiles that are part of a valid run or set on the rack; they get a green edge. */
-  validIds: Set<number>
+  /** Finished runs and sets on the rack. Each stands on a green ledge that shows its points. */
+  melds: RackMeld[]
   /** A tile to point out (the discard you must still use). */
   highlightId?: number | null
   /** Clicking a tile selects it (only while you can act). Dragging always works. */
@@ -26,10 +29,14 @@ interface Props {
   onDropOut?: (target: string, ids: number[]) => void
 }
 
-interface DragState { id: number; over: number | null }
+/** `ids` are the tiles that fade on the rack: the dragged one, or a whole meld held by its ledge. */
+interface DragState { ids: number[]; over: number | null }
 
-/** A two-row board of slots. Drag tiles anywhere; tiles in a valid run or set show a green edge. */
-export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSelect, cols, onChange, onToggle, onDrag, onDropOut }: Props) {
+/** The ghost of a long meld shows only its first tiles, so keep it within reach of the pointer. */
+const MELD_GRAB_REACH = 1.5
+
+/** A board of slots. Drag tiles anywhere; drag the ledge under a finished run or set to take all of it. */
+export function RackBoard({ rack, tiles, selected, melds, highlightId, canSelect, cols, onChange, onToggle, onDrag, onDropOut }: Props) {
   const [drag, setDrag] = useState<DragState | null>(null)
   const boardRef = useRef<HTMLDivElement>(null)
   const latest = useRef({ rack, cols, onChange, onToggle, canSelect, selected, onDrag, onDropOut })
@@ -111,24 +118,33 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
     return board.scrollLeft !== before
   }
 
-  /** Start dragging the tile in slot `from`. A press without movement selects it instead. */
-  const begin = (e: ReactPointerEvent, id: number, from: number) => {
+  /**
+   * Start dragging the tile in slot `from`. A press without movement selects it instead.
+   * With `meld` the press was on that meld's ledge: the whole meld is dragged, and it can only go to the table.
+   */
+  const begin = (e: ReactPointerEvent, id: number, from: number, meld?: RackMeld) => {
     if (e.button !== 0 || !e.isPrimary) return
     e.preventDefault() // no text selection or callout while dragging
     const pid = e.pointerId
     const capEl = e.currentTarget as HTMLElement
     try { capEl.setPointerCapture(pid) } catch { /* not capturable */ }
     const touch = e.pointerType !== 'mouse'
-    const box = (e.currentTarget as HTMLElement).getBoundingClientRect() // the ghost matches the tile's size
+    const box = (nodes.current.get(id) ?? capEl).getBoundingClientRect() // the ghost matches the tile's size
     const lift = touch ? TOUCH_LIFT : 0
     const th = threshold(e)
     const sx = e.clientX
     const sy = e.clientY
     // Dragging one of several selected tiles takes them all to the table.
     const sel = latest.current.selected
-    const ids = sel.includes(id) && sel.length > 1 ? sel : [id]
+    const ids = meld ? meld.ids : sel.includes(id) && sel.length > 1 ? sel : [id]
+    const faded = meld ? meld.ids : [id]
     // The tile keeps the spot where it was grabbed (no jump to the finger), then rises by `lift` over ~120 ms.
-    const ox = box.left + box.width / 2 - sx
+    let ox = box.left + box.width / 2 - sx
+    if (meld) {
+      const strip = capEl.getBoundingClientRect()
+      const reach = box.width * MELD_GRAB_REACH
+      ox = Math.max(-reach, Math.min(reach, strip.left + strip.width / 2 - sx))
+    }
     const oy = box.top + box.height / 2 - sy
     let t0 = 0
     const curLift = () => lift * (1 - (1 - Math.min(1, (performance.now() - t0) / 120)) ** 3)
@@ -164,12 +180,13 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
       // Melds win over the strip, so the lowest melds stay droppable when the table fills up.
       const hit = dropTargetAt(ex, ey)
       const inRack = overRack(ex, ey, 6) || (overRack(ex, ey, 6, 64) && !hit?.startsWith('meld:'))
-      const nextOver = inRack ? nearestSlot(ex, ey) : null
-      const nextTarget = inRack ? null : hit
+      const nextOver = inRack && !meld ? nearestSlot(ex, ey) : null
+      // A meld held by its ledge goes down as its own meld, also when released over one already on the table.
+      const nextTarget = inRack ? null : meld && hit ? 'table' : hit
       if (nextOver !== over || nextTarget !== target) buzz(4)
       over = nextOver
       target = nextTarget
-      setDrag((d) => (d && d.id === id && d.over === over ? d : { id, over }))
+      setDrag((d) => (d && d.ids === faded && d.over === over ? d : { ids: faded, over }))
       latest.current.onDrag?.({ ids, x: ex, y: ey, w: box.width, h: box.height, touch, target })
     }
     const finish = (cancelled: boolean) => {
@@ -212,6 +229,13 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
   }
 
   const rows = Math.ceil(rack.length / cols)
+  const validIds = new Set(melds.flatMap((m) => m.ids))
+  /** The ledge overlaps the feet of the tiles a little, so a tap there still selects the tile above it. */
+  const beginMeld = (e: ReactPointerEvent, m: RackMeld) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const i = Math.max(0, Math.min(m.ids.length - 1, Math.floor(((e.clientX - r.left) / r.width) * m.ids.length)))
+    begin(e, m.ids[i], m.row * cols + m.col + i, m)
+  }
 
   return (
     <div className="rack-wrap">
@@ -226,7 +250,7 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
                 <div key={slot} className={'slot' + (t ? ' filled' : '') + (drag?.over === slot ? ' over' : '')} data-slot={slot}>
                   {t && (
                     <div
-                      className={'rack-tile' + (drag?.id === t.id ? ' dragging' : '') + (validIds.has(t.id) ? ' valid' : '') + (highlightId === t.id ? ' owed' : '')}
+                      className={'rack-tile' + (drag?.ids.includes(t.id) ? ' dragging' : '') + (validIds.has(t.id) ? ' valid' : '') + (highlightId === t.id ? ' owed' : '')}
                       ref={(el) => { if (el) nodes.current.set(t.id, el); else nodes.current.delete(t.id) }}
                       onPointerDown={(e) => begin(e, t.id, slot)}
                       onContextMenu={(e) => e.preventDefault()}
@@ -238,6 +262,13 @@ export function RackBoard({ rack, tiles, selected, validIds, highlightId, canSel
                 </div>
               )
             })}
+            {melds.filter((m) => m.row === r).map((m) => (
+              <div key={m.ids[0]} className={'ledge' + (drag?.ids === m.ids ? ' dragging' : '')} style={{ gridColumn: `${m.col + 1} / span ${m.ids.length}`, '--n': m.ids.length } as React.CSSProperties}>
+                <i className="ledge-line" />
+                <b className="ledge-pts">{m.value}</b>
+                <span className="ledge-grip" data-testid={`ledge-${m.ids[0]}`} onPointerDown={(e) => beginMeld(e, m)} onContextMenu={(e) => e.preventDefault()} />
+              </div>
+            ))}
           </div>
         ))}
       </div>

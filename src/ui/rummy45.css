@@ -119,8 +119,6 @@ button.primary:disabled { opacity: 0.4; cursor: default; }
 .rack-tile { touch-action: none; cursor: grab; user-select: none; -webkit-user-select: none; }
 .rack-tile.dragging { opacity: 0.3; }
 .rack-tile.dragging .tile { transition: none; }
-.rack-tile.valid .tile { box-shadow: inset 0 0 0 1px #d6c9a4, inset 0 2px 0 #fff, inset 0 -5px 0 var(--ok), 0 3px 0 #b3a47a, 0 5px 7px rgba(0, 0, 0, 0.35); }
-.rack-tile.valid .tile.selected { box-shadow: inset 0 0 0 2px var(--accent), inset 0 -5px 0 var(--ok), 0 3px 0 #b3a47a, 0 0 0 2px var(--accent), 0 9px 10px rgba(0, 0, 0, 0.4); }
 .rack-tile .tile { pointer-events: none; }
 .rack-tile:hover .tile:not(.selected) { transform: translateY(-3px); }
 .drag-ghost { position: fixed; left: 0; top: 0; will-change: transform; display: flex; gap: 3px; pointer-events: none; z-index: 30; }
@@ -617,3 +615,29 @@ header .target { font-size: 13px; }
 .meld-group > .meld-owner { opacity: .85; }
 .meld-row { display: flex; flex-wrap: wrap; gap: 6px; }
 @media (orientation: landscape) and (max-height: 520px) { .meld-group { padding: 3px 5px 4px; gap: 2px; } .meld-row { gap: 4px; } }
+
+/* Finished groups on the rack stand on one green ledge that swells into a tab with their points. Dragging it takes the
+   whole meld. .ledge spans the group's slots; --tl is the distance from a slot's edge to its tile (slots stretch in
+   landscape), and --up is how much higher finished groups stand, which makes the room for the tab. */
+.rack { --up: 4px; isolation: isolate; }
+.rack-row { position: relative; }
+.ledge { --tl: calc(((100% - (var(--n) - 1) * var(--col-gap)) / var(--n) - var(--slot-w) + var(--tile-gap)) / 2);
+  position: absolute; inset: 0 0 calc(var(--row-pad) + 1px); pointer-events: none; }
+.ledge.dragging { opacity: 0.3; }
+.ledge-line, .ledge-pts { position: absolute; top: calc(100% - 3px - var(--up)); background: var(--ok); }
+.ledge-line { left: var(--tl); right: var(--tl); height: 5px; border-radius: 1px 1px 3px 3px; }
+.ledge-pts { z-index: 2; left: 50%; transform: translateX(-50%); height: 17px; min-width: 32px; padding: 3px 7px 0; text-align: center; border-radius: 0 0 8px 8px;
+  color: #06281b; font: 800 14px/1 system-ui, sans-serif; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.ledge-pts::before, .ledge-pts::after { content: ''; position: absolute; top: 4.5px; width: 6px; height: 5.5px; }
+.ledge-pts::before { right: calc(100% - 1px); background: radial-gradient(circle at 0 100%, transparent 4.6px, var(--ok) 5px); }
+.ledge-pts::after { left: calc(100% - 1px); background: radial-gradient(circle at 100% 100%, transparent 4.6px, var(--ok) 5px); }
+/* What the finger grabs: the full width of the group, from the feet of its tiles to the row below. */
+.ledge-grip { position: absolute; z-index: 3; left: 0; right: 0; top: calc(100% - 7px - var(--up)); height: 24px; pointer-events: auto; touch-action: none; cursor: grab; }
+.rack-tile { position: relative; z-index: 1; }
+.rack-tile:has(.selected) { z-index: 4; }
+.rack-tile.valid { top: calc(-1 * var(--up)); }
+.rack-tile.valid:not(.owed) .tile:not(.selected) { box-shadow: inset 0 0 0 1px #d6c9a4, inset 0 2px 0 #fff; border-bottom-left-radius: 2px; border-bottom-right-radius: 2px; }
+/* Selected tiles rise less than elsewhere, so they never cover the points of the group above. */
+.rack .tile.selected { transform: translateY(-6px); }
+.rack-tile.valid .tile.selected { transform: translateY(-3px); }
+@media (orientation: landscape) and (max-height: 520px) { .rack { padding-bottom: 7px; } }
