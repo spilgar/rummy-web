@@ -318,7 +318,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
           </select>
         </label>
         <label className="check"><input type="checkbox" checked={rules.handPenalty} onChange={(e) => setRules({ ...rules, handPenalty: e.target.checked })} /> {t('handPenalty')}</label>
-        <button className="primary" onClick={start}>{t('deal')}</button>
+        <button className="primary deal-btn" onClick={start}>{t('deal')}</button>
         {onPlayOnline && <button onClick={onPlayOnline}>{t('playOnline')}</button>}
         {showRules && <RulesDialog rules={rules} onClose={() => setShowRules(false)} />}
       </div>
@@ -548,7 +548,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
             const canSwap = canAct && me.opened && selected.length === 1 && hasJoker && applyMove(game, HUMAN, { type: 'swapJoker', meldId: m.id, tile: selected[0] }).ok
             const canAdd = fitIds.has(m.id)
             return (
-              <div key={m.id} className={'meld' + (canAdd ? ' can-add' : selected.length && canAct && me.opened ? ' no-fit' : '') + dropState(`meld:${m.id}`)} data-drop={`meld:${m.id}`} onClick={canAdd ? () => add(m.id) : undefined}>
+              <div key={m.id} className={'meld' + (canAdd || canSwap ? ' can-add' : selected.length && canAct && me.opened ? ' no-fit' : '') + dropState(`meld:${m.id}`)} data-drop={`meld:${m.id}`} onClick={canAdd ? () => add(m.id) : canSwap ? () => swap(m.id) : undefined}>
                 {m.owner !== HUMAN && <div className="meld-owner">{tr(game.players[m.owner].name)}</div>}
                 <div className="meld-tiles">
                   {m.slots.map((s) => (
@@ -651,7 +651,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
               {over && ranking[0].i === HUMAN && <Confetti />}
               <h2>
                 {over ? (ranking[0].i === HUMAN ? t('winYou') : t('winOther', { name: ranking[0].p.name }))
-                  : game.result.closer === null ? t('roundOver') : t('closed', { name: game.players[game.result.closer].name })}
+                  : game.result.closer === null ? t('roundOver') : game.result.closer === HUMAN ? t('closedYou') : t('closed', { name: game.players[game.result.closer].name })}
               </h2>
               {!over && target > 0 && <div className="muted">{t('firstTo', { n: target })} {leaders > 1 && top >= target ? t('tied') : ''}</div>}
               <table className="board" ref={(el) => { if (el) el.scrollLeft = el.scrollWidth }}>
