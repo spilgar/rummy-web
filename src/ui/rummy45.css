@@ -645,3 +645,27 @@ header .target { font-size: 13px; }
 /* "new version" button: in the header strip (portrait) or the top-right of the table (landscape), clear of the rack and the Dynamic Island */
 .update-btn { position: fixed; z-index: 40; top: 12px; right: 60px; padding: 5px 10px; border: 0; border-radius: 999px; background: #2563eb; color: #fff; font: inherit; font-size: 13px; font-weight: 600; box-shadow: 0 2px 8px rgba(0,0,0,.4); cursor: pointer; }
 @media (orientation: landscape) and (max-height: 600px) { .update-btn { top: 52px; right: max(10px, env(safe-area-inset-right)); padding: 6px 12px; } }
+
+/* Home page: one big quick-game button and two mode cards; language and theme are small chips in the corner. */
+.setup-top { display: flex; justify-content: flex-end; gap: 8px; }
+.lang-picker.compact select { min-height: 34px; font-size: 14px; padding: 0 8px; }
+.setup.home .quick { display: grid; gap: 2px; min-height: 64px; align-content: center; text-align: center; }
+.setup.home .quick b { font-size: 20px; }
+.setup.home .quick small { font-weight: 400; font-size: 13px; opacity: 0.8; }
+.mode-card { display: grid; gap: 2px; text-align: left; padding: 14px 16px; min-height: 64px; border-radius: 16px; background: rgba(255, 255, 255, 0.07); border: 1px solid var(--edge); color: var(--ink); font: inherit; }
+.mode-card b { font-size: 18px; }
+.mode-card span { font-size: 14px; opacity: 0.75; }
+.back-btn { justify-self: start; background: none; border: 0; color: var(--ink); opacity: 0.8; font: inherit; min-height: 40px; padding: 0; }
+.setup .field { display: flex; justify-content: space-between; align-items: center; gap: 12px; flex-wrap: wrap; }
+.target-picker { display: grid; gap: 8px; justify-items: end; }
+.seg { display: flex; gap: 6px; }
+.chip-btn { min-width: 44px; min-height: 40px; padding: 0 12px; border-radius: 12px; border: 1px solid var(--edge); background: rgba(255, 255, 255, 0.09); color: var(--ink); font: inherit; }
+.chip-btn.on { background: #ffd05a; border-color: #ffd05a; color: #222; font-weight: 600; }
+.custom-target { display: flex; align-items: center; gap: 8px; }
+.custom-target input { width: 110px; min-height: 40px; border-radius: 10px; border: 1px solid var(--edge); background: rgba(255, 255, 255, 0.09); color: var(--ink); padding: 0 10px; font: inherit; }
+@media (max-width: 640px), (orientation: landscape) and (max-height: 520px) { .setup.home { grid-template-columns: 1fr; } }
+.setup-top .lang-picker { display: block; }
+.setup-top .lang-picker select { max-width: none; width: auto; padding-right: 26px; }
+.setup .field { flex-direction: column; align-items: flex-start; gap: 6px; grid-column: 1 / -1; }
+.setup .target-picker { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; justify-items: start; }
+.setup .back-btn { grid-column: 1 / -1; min-height: 32px; }

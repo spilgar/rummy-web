@@ -5,6 +5,7 @@ import { DEFAULT_RULES, type GameState, type Move, type RuleConfig, applyMove, d
 import { type BotLevel, planTurn } from '../engine/bot'
 import { msg as code } from '../i18n/msg'
 import { maskFor } from '../engine/view'
+import { DEFAULT_TARGET, validTarget } from '../engine/target'
 import type { ClientMsg, ServerMsg } from './protocol'
 
 export interface SeatInfo { name: string; isBot: boolean; token: string }
@@ -28,7 +29,7 @@ export interface RoomData {
 export const MAX_SEATS = 4
 export const newRoom = (code: string, seed: number): RoomData => ({
   code, seats: [], host: 0, started: false, game: null, rules: DEFAULT_RULES,
-  target: 200, level: 'normal', history: [], botQueue: [], seed,
+  target: DEFAULT_TARGET, level: 'normal', history: [], botQueue: [], seed,
 })
 
 const randomToken = () => Array.from(crypto.getRandomValues(new Uint8Array(16)), (b) => b.toString(16).padStart(2, '0')).join('')
@@ -75,7 +76,7 @@ export class Room {
       }
       case 'settings': {
         if (!isHost || d.started) return code('on.hostOnly')
-        d.target = [0, 100, 200, 300].includes(msg.target) ? msg.target : d.target
+        d.target = validTarget(msg.target) ? msg.target : d.target
         d.level = msg.level === 'easy' ? 'easy' : 'normal'
         if (msg.rules) d.rules = { ...d.rules, ...msg.rules }
         return null
@@ -137,7 +138,7 @@ export class Room {
     const totals = g.players.map((p) => p.total)
     const top = Math.max(...totals)
     // Same rule as the UI: first to the target wins, a tie at the top plays another round.
-    return (this.data.target === 0 || top >= this.data.target) && totals.filter((t) => t === top).length === 1
+    return (this.data.target === 0 || (this.data.target > 0 && top >= this.data.target)) && totals.filter((t) => t === top).length === 1
   }
 
   /** Is it a bot's turn? The server should call botStep() after a short delay. */

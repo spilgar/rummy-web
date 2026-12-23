@@ -14,6 +14,8 @@ import { sfx, soundOn, setSoundOn, unlockAudio } from './sound'
 import { t, tr, YOU, useLang } from '../i18n'
 import { LangPicker } from './LangPicker'
 import { ThemePicker } from './ThemePicker'
+import { TargetPicker } from './TargetPicker'
+import { DEFAULT_TARGET } from '../engine/target'
 import { DiscardsSheet } from './DiscardsSheet'
 
 // Phones in landscape and desktop-sized windows have room for 14 slots per rack row.
@@ -67,13 +69,14 @@ function loadSave(): Saved | null {
 export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: () => void }) {
   useLang() // re-render when the language changes
   const HUMAN = online ? online.seat : 0
+  const [step, setStep] = useState<'home' | 'bots'>('home')
   const [saved] = useState(() => (online ? null : loadSave())) // an online game is never restored from a local save
   // Landscape/desktop: 2 rows of 14. Portrait: 3 rows of 10; tile size scales with the screen.
   const [wide, setWide] = useState(() => matchMedia(LANDSCAPE_Q).matches)
   const cols = wide ? WIDE_COLS : COLS
   const [rules, setRules] = useState<RuleConfig>(saved?.rules ?? DEFAULT_RULES)
   const [botCount, setBotCount] = useState(saved?.botCount ?? 1)
-  const [localTarget, setTarget] = useState(saved?.target ?? 200) // play to this many points; 0 = a single round
+  const [localTarget, setTarget] = useState(saved?.target ?? DEFAULT_TARGET) // play to this many points; NO_LIMIT = never ends; 0 = one round (old saves)
   // Points per finished round, one row per round, for the scoreboard.
   const [localHistory, setHistory] = useState<number[][]>(saved?.history ?? [])
   const [level, setLevel] = useState<BotLevel>(saved?.level ?? 'normal')
@@ -181,10 +184,10 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
   const leaveGame = () => { botRun.current++; setConfirmNew(false); setUndoStack([]); if (online) online.newGame(); else setGame(null) }
   const [fresh, setFresh] = useState<{ ids: number[]; text: string; who: number; n: number } | null>(null)
 
-  const start = () => {
-    const names = [{ name: YOU, isBot: new URLSearchParams(location.search).has('auto') /* ?auto: watch bots play */ }, ...Array.from({ length: botCount }, (_, i) => ({ name: `Bot ${i + 1}`, isBot: true }))]
+  const start = (bots = botCount, ruleSet = rules) => {
+    const names = [{ name: YOU, isBot: new URLSearchParams(location.search).has('auto') /* ?auto: watch bots play */ }, ...Array.from({ length: bots }, (_, i) => ({ name: `Bot ${i + 1}`, isBot: true }))]
     const seedParam = new URLSearchParams(location.search).get('seed') // ?seed=123 replays a deal
-    setGame(newGame(names, seedParam ? +seedParam : Math.floor(Math.random() * 1e9), rules))
+    setGame(newGame(names, seedParam ? +seedParam : Math.floor(Math.random() * 1e9), ruleSet))
     setSelected([]); setRack(emptyRack(cols, rows)); setLayoutCols(cols); setError(''); setUndoStack([]); setFresh(null); setHistory([])
   }
 
@@ -295,47 +298,54 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
 
   if (!game || !me) {
     return (
-      <div className="setup">
-        <h1>Rummy 45 <button className="help-btn" onClick={() => setShowRules(true)} aria-label={t('rulesBtn')}>?</button></h1>
-        <p className="intro">{t('intro')}</p>
-        <LangPicker />
-        <ThemePicker />
-        <label>{t('opponents')}
-          <select value={botCount} onChange={(e) => setBotCount(+e.target.value)}>
-            <option value={1}>{t('bots.1')}</option><option value={2}>{t('bots.2')}</option><option value={3}>{t('bots.3')}</option>
-          </select>
-        </label>
-        <label>{t('botLevel')}
-          <select value={level} onChange={(e) => setLevel(e.target.value as BotLevel)}>
-            <option value="easy">{t('level.easy')}</option><option value="normal">{t('level.normal')}</option>
-          </select>
-        </label>
-        <label>{t('botSpeed')}
-          <select value={speed} onChange={(e) => { const v = e.target.value as 'slow' | 'normal' | 'fast'; setSpeed(v); try { localStorage.setItem('rummy45:speed', v) } catch { /* ignore */ } }}>
-            <option value="slow">{t('speed.slow')}</option><option value="normal">{t('speed.normal')}</option><option value="fast">{t('speed.fast')}</option>
-          </select>
-        </label>
-        <label>{t('playTo')}
-          <select value={target} onChange={(e) => setTarget(+e.target.value)}>
-            <option value={0}>{t('playTo.0')}</option><option value={100}>{t('playTo.n', { n: 100 })}</option>
-            <option value={200}>{t('playTo.n', { n: 200 })}</option><option value={300}>{t('playTo.n', { n: 300 })}</option>
-          </select>
-        </label>
-        <label>{t('openPoints')}
-          <select value={rules.openingPoints} onChange={(e) => setRules({ ...rules, openingPoints: +e.target.value })}>
-            <option value={45}>45</option><option value={50}>50</option>
-          </select>
-        </label>
-        <label>{t('takeDiscard')}
-          <select value={rules.takeDiscard} onChange={(e) => setRules({ ...rules, takeDiscard: e.target.value as RuleConfig['takeDiscard'] })}>
-            <option value="meld">{t('take.meld')}</option>
-            <option value="opened">{t('take.opened')}</option>
-            <option value="always">{t('take.always')}</option>
-          </select>
-        </label>
-        <label className="check"><input type="checkbox" checked={rules.handPenalty} onChange={(e) => setRules({ ...rules, handPenalty: e.target.checked })} /> {t('handPenalty')}</label>
-        <button className="primary deal-btn" onClick={start}>{t('deal')}</button>
-        {onPlayOnline && <button onClick={onPlayOnline}>{t('playOnline')}</button>}
+      <div className={'setup' + (step === 'home' ? ' home' : '')}>
+        {step === 'home' ? (
+          <>
+            <div className="setup-top"><LangPicker compact /><ThemePicker compact /></div>
+            <h1>Rummy 45 <button className="help-btn" onClick={() => setShowRules(true)} aria-label={t('rulesBtn')}>?</button></h1>
+            <p className="intro">{t('intro')}</p>
+            <button className="primary deal-btn quick" onClick={() => { setBotCount(1); setLevel('normal'); setTarget(DEFAULT_TARGET); setRules(DEFAULT_RULES); start(1, DEFAULT_RULES) }}>
+              <b>{t('home.quick')}</b><small>{t('home.quickSub')}</small>
+            </button>
+            <button className="mode-card" onClick={() => setStep('bots')}><b>🤖 {t('home.bots')}</b><span>{t('home.botsSub')}</span></button>
+            {onPlayOnline && <button className="mode-card" onClick={onPlayOnline}><b>👥 {t('home.online')}</b><span>{t('home.onlineSub')}</span></button>}
+          </>
+        ) : (
+          <>
+            <button className="back-btn" onClick={() => setStep('home')}>‹ {t('back')}</button>
+            <h1>{t('home.botsTitle')}</h1>
+            <label>{t('opponents')}
+              <select value={botCount} onChange={(e) => setBotCount(+e.target.value)}>
+                <option value={1}>{t('bots.1')}</option><option value={2}>{t('bots.2')}</option><option value={3}>{t('bots.3')}</option>
+              </select>
+            </label>
+            <div className="field"><span>{t('playTo')}</span><TargetPicker value={target} onChange={setTarget} /></div>
+            <label>{t('botLevel')}
+              <select value={level} onChange={(e) => setLevel(e.target.value as BotLevel)}>
+                <option value="easy">{t('level.easy')}</option><option value="normal">{t('level.normal')}</option>
+              </select>
+            </label>
+            <label>{t('botSpeed')}
+              <select value={speed} onChange={(e) => { const v = e.target.value as 'slow' | 'normal' | 'fast'; setSpeed(v); try { localStorage.setItem('rummy45:speed', v) } catch { /* ignore */ } }}>
+                <option value="slow">{t('speed.slow')}</option><option value="normal">{t('speed.normal')}</option><option value="fast">{t('speed.fast')}</option>
+              </select>
+            </label>
+            <label>{t('openPoints')}
+              <select value={rules.openingPoints} onChange={(e) => setRules({ ...rules, openingPoints: +e.target.value })}>
+                <option value={45}>45</option><option value={50}>50</option>
+              </select>
+            </label>
+            <label>{t('takeDiscard')}
+              <select value={rules.takeDiscard} onChange={(e) => setRules({ ...rules, takeDiscard: e.target.value as RuleConfig['takeDiscard'] })}>
+                <option value="meld">{t('take.meld')}</option>
+                <option value="opened">{t('take.opened')}</option>
+                <option value="always">{t('take.always')}</option>
+              </select>
+            </label>
+            <label className="check"><input type="checkbox" checked={rules.handPenalty} onChange={(e) => setRules({ ...rules, handPenalty: e.target.checked })} /> {t('handPenalty')}</label>
+            <button className="primary deal-btn" onClick={() => start()}>{t('deal')}</button>
+          </>
+        )}
         {showRules && <RulesDialog rules={rules} onClose={() => setShowRules(false)} />}
       </div>
     )
@@ -669,7 +679,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
         const totals = game.players.map((p) => p.total)
         const top = Math.max(...totals)
         const leaders = totals.filter((t) => t === top).length
-        const over = (target === 0 || top >= target) && leaders === 1
+        const over = (target === 0 || (target > 0 && top >= target)) && leaders === 1
         const ranking = game.players.map((p, i) => ({ p, i })).sort((a, b) => b.p.total - a.p.total)
         const rows = history.length ? history : [game.result.points]
         return (
