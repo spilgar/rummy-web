@@ -17,7 +17,7 @@ const ro: Record<Key, string> = {
   'take.meld': 'Trebuie coborâtă', 'take.opened': 'Doar după ce ai deschis', 'take.always': 'Oricine, fără condiții',
   'handPenalty': 'Scade piesele rămase în mână',
   'update.new': 'Versiune nouă',
-  'deal': 'Împarte',
+  'deal': 'Joacă',
   'playOnline': 'Joacă online cu prietenii',
 
   'round': 'Mâna {n}',
