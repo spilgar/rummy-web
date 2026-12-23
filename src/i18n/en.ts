@@ -12,13 +12,16 @@ const en = {
   'bots.1': '1 bot', 'bots.2': '2 bots', 'bots.3': '3 bots',
   'botLevel': 'Bot level', 'level.easy': 'Easy', 'level.normal': 'Normal',
   'botSpeed': 'Bot speed', 'speed.slow': 'Slow', 'speed.normal': 'Normal', 'speed.fast': 'Fast',
-  'playTo': 'Play to', 'playTo.0': 'One round', 'playTo.n': '{n} points',
+  'playTo': 'Play to', 'playTo.n': '{n} points', 'playTo.inf': 'No limit', 'playTo.custom': 'Custom', 'playTo.pts': 'points',
   'openPoints': 'Points to open',
   'takeDiscard': 'Taking from the discard',
   'take.meld': 'House rule: must meld it', 'take.opened': 'Only after you have opened', 'take.always': 'Anyone, no strings attached',
   'handPenalty': 'Subtract tiles left in hand',
   'update.new': 'Update available',
   'deal': 'Deal',
+  'home.quick': 'Quick game', 'home.quickSub': '1 bot · usual rules',
+  'home.bots': 'Game against bots…', 'home.botsSub': 'choose opponents, level and rules',
+  'home.online': 'Online with friends', 'home.onlineSub': 'create a room and send the link', 'back': 'Back', 'home.botsTitle': 'Against bots',
   'playOnline': 'Play with friends online',
 
   // Table

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useRoom } from '../online/useRoom'
 import { App } from './App'
 import { LangPicker } from './LangPicker'
+import { TargetPicker } from './TargetPicker'
 import { ThemePicker } from './ThemePicker'
 import { t, tr, useLang } from '../i18n'
 
@@ -87,11 +88,7 @@ function Room({ code, name, leave }: { code: string; name: string; leave: () => 
               <option value="easy">{t('level.easy')}</option><option value="normal">{t('level.normal')}</option>
             </select>
           </label>
-          <label>{t('playTo')}
-            <select value={view.target} onChange={(e) => send({ type: 'settings', target: +e.target.value, level: view.level })}>
-              <option value={100}>{t('playTo.n', { n: 100 })}</option><option value={200}>{t('playTo.n', { n: 200 })}</option><option value={300}>{t('playTo.n', { n: 300 })}</option><option value={0}>{t('playTo.0')}</option>
-            </select>
-          </label>
+          <div className="field"><span>{t('playTo')}</span><TargetPicker value={view.target} onChange={(n) => send({ type: 'settings', target: n, level: view.level })} /></div>
           <button className="primary" disabled={view.lobby.length < 2} onClick={() => send({ type: 'start' })}>{t('on.start')}</button>
         </>
       ) : <p className="muted">{t('on.waitHost')}</p>}
