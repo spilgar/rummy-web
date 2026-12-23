@@ -509,7 +509,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
       <section className={'middle' + dropState('table')} data-drop="table">
         <div className="piles" ref={pilesRef}>
           <button
-            className="pile stock"
+            className={'pile stock' + (canDraw && game.stock.length > 0 ? ' can-draw' : '')}
             disabled={!canDraw || !game.stock.length}
             onPointerDown={(e) => pileDrag(e, 'stock', [], canDraw && game.stock.length > 0)}
             onClick={() => { if (!justDragged.current) play({ type: 'draw' }) }}

@@ -564,3 +564,25 @@ header .target { font-size: 13px; }
 @media (max-width: 640px) and (orientation: portrait) { .middle-wrap > .err-float { bottom: 100px; } }
 @media (orientation: landscape) and (max-height: 520px) { .middle-wrap > .err-float { bottom: 52px; } }
 @keyframes err-fade { 0%, 88% { opacity: 1; } 100% { opacity: 0; } }
+
+/* Time to draw: the stock turns green and pulses until you have drawn. */
+.stock.can-draw { background: linear-gradient(color-mix(in srgb, var(--turn) 48%, var(--rack-a)), color-mix(in srgb, var(--turn) 32%, var(--rack-b))); border-color: var(--turn); animation: draw-pulse 1.8s ease-in-out infinite; }
+@keyframes draw-pulse { 0%, 100% { box-shadow: 0 0 0 1px var(--turn), 0 0 4px color-mix(in srgb, var(--turn) 40%, transparent); } 50% { box-shadow: 0 0 0 2px var(--turn), 0 0 8px 2px color-mix(in srgb, var(--turn) 60%, transparent); } }
+@media (prefers-reduced-motion: reduce) { .stock.can-draw { animation: none; box-shadow: 0 0 0 2px var(--turn); } }
+
+/* Landscape and desktop: stock and discards keep to a narrow block (discards in two rows of four),
+   so the melds get the rest of the table. The width is fixed: melds never shift as the pile grows. */
+@media (orientation: landscape) and (max-height: 520px), (min-width: 641px) and (min-height: 521px) {
+  .middle > .piles { flex: none; width: auto; max-width: none; overflow: visible; gap: 10px; }
+  .middle > .piles .pile.discard-zone { display: block; flex: none; padding: 0; }
+  .middle > .piles .pile.discard-zone > .muted { display: block; margin: 0; white-space: nowrap; }
+  .middle > .piles .fan { display: grid; grid-template-columns: repeat(4, 28px); }
+  .middle > .piles .stock { position: static; }
+  .middle > .piles .discard-zone { width: 118px; }
+  .middle > .melds { flex: 1 1 0; min-width: 0; }
+}
+@media (orientation: landscape) and (max-height: 520px) {
+  .middle > .piles .stock { display: block; min-width: 0; width: 56px; min-height: 76px; padding: 4px; }
+  .middle > .piles .stock br { display: inline; }
+  .middle > .piles .stock b { margin-left: 0; }
+}
