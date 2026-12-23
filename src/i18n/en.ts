@@ -42,6 +42,7 @@ const en = {
   'swapJoker': 'Swap joker',
   'open': 'Open · {n}',
   'meldDown': 'Meld down · {n} tiles',
+  'ptsN': '{n} pts',
   'viewTable': 'View table', 'showResult': 'Show result',
   'undo': '↶ Undo',
   'undoTitle': 'Undo your last move',

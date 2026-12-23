@@ -40,6 +40,7 @@ const ro: Record<Key, string> = {
   'swapJoker': 'Schimbă jokerul',
   'open': 'Deschide · {n}',
   'meldDown': 'Coboară · {n} piese',
+  'ptsN': '{n} p',
   'viewTable': 'Vezi masa', 'showResult': 'Arată rezultatul',
   'undo': '↶ Anulează',
   'undoTitle': 'Anulează ultima mutare',
