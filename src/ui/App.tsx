@@ -10,7 +10,7 @@ import { TOUCH_LIFT, buzz, ghostPos, ghostTransform, moveGhost, overRack, trackP
 import { COLS, ROWS, TALL_ROWS, WIDE_COLS, type IsMeld, type Rack, autoSort, emptyRack, groupsOf, pickGroups, reflowRack, syncRack } from './rackLogic'
 import { RulesDialog } from './RulesDialog'
 import { Confetti } from './Confetti'
-import { sfx, soundOn, setSoundOn } from './sound'
+import { sfx, soundOn, setSoundOn, unlockAudio } from './sound'
 import { t, tr, YOU, useLang } from '../i18n'
 import { LangPicker } from './LangPicker'
 import { ThemePicker } from './ThemePicker'
@@ -262,12 +262,28 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
     return () => clearTimeout(t)
   }, [game?.current, game?.round, game?.phase === 'roundOver']) // eslint-disable-line
 
-  // A short jingle when the round ends.
+  // A fanfare (and confetti) when you close; otherwise a short win or lose jingle.
+  const iClosed = game?.phase === 'roundOver' && game.result?.closer === HUMAN
   useEffect(() => {
     if (game?.phase !== 'roundOver' || !game.result) return
     const pts = game.result.points
-    sfx(pts[HUMAN] >= Math.max(...pts) ? 'win' : 'lose')
+    sfx(game.result.closer === HUMAN ? 'close' : pts[HUMAN] >= Math.max(...pts) ? 'win' : 'lose')
   }, [game?.phase, game?.round]) // eslint-disable-line
+
+  // A soft chime when it becomes your turn (not on the first render, and not when the round ends).
+  const wasMyTurn = useRef<boolean | null>(null)
+  useEffect(() => {
+    const mine = !!game && game.current === HUMAN && game.phase !== 'roundOver'
+    if (wasMyTurn.current === false && mine) sfx('turn')
+    wasMyTurn.current = mine
+  }, [game?.current, game?.phase, game?.round]) // eslint-disable-line
+
+  // iOS keeps audio locked until a tap: the first touch anywhere unlocks it.
+  useEffect(() => {
+    const on = () => unlockAudio()
+    addEventListener('pointerdown', on, { once: true, capture: true })
+    return () => removeEventListener('pointerdown', on, { capture: true })
+  }, [])
 
   // Record each finished round once.
   useEffect(() => {
@@ -454,7 +470,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
     })
   }
 
-  const toggle = (id: number) => setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id]))
+  const toggle = (id: number) => { sfx('tick'); setSelected((s) => (s.includes(id) ? s.filter((x) => x !== id) : [...s, id])) }
   const meldReady = () => playAll(meldMoves(ready.map((g) => g.ids)))
   const discard = () => {
     if (selected.length !== 1) return setError(msg('ui.clickOne'))
@@ -589,7 +605,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
           canSelect={canAct}
           highlightId={owedDiscard ? game.turn.tookDiscard : null}
           cols={cols}
-          onChange={setRack}
+          onChange={(r) => { sfx('place'); setRack(r) }}
           onToggle={toggle}
           onDrag={driveDrag}
           onDropOut={dropOut}
@@ -659,7 +675,7 @@ export function App({ online, onPlayOnline }: { online?: Online; onPlayOnline?: 
         return (
           <div className="overlay">
             <div className="dialog">
-              {over && ranking[0].i === HUMAN && <Confetti />}
+              {((over && ranking[0].i === HUMAN) || iClosed) && <Confetti />}
               <h2>
                 {over ? (ranking[0].i === HUMAN ? t('winYou') : t('winOther', { name: ranking[0].p.name }))
                   : game.result.closer === null ? t('roundOver') : game.result.closer === HUMAN ? t('closedYou') : t('closed', { name: game.players[game.result.closer].name })}
